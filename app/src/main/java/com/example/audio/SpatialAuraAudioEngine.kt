@@ -8,6 +8,7 @@ import com.example.model.AuraPalette
 import com.example.model.BodyPosture
 import com.example.model.BodyZone
 import com.example.model.SpatialMode
+import com.example.model.WorldScene
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +19,13 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Parameters consumed in real time by the stereo 8D / V8 spatial aura & ASMR synthesizer.
+ * Real-time parameters for the dual-layer Aura spatial synthesizer:
+ * 1) Body layer: harmonic drone + optional ASMR texture directed by posture/zone
+ * 2) World-scene layer: procedural place dynamics (openness, density, flow azimuth)
+ *
+ * Technical limit (stated clearly in UI):
+ * Uses approximate stereo panning + Haas ITD (~0.63 ms) + low-pass occlusion/elevation cues.
+ * It is NOT real HRTF head-tracking or recorded field audio.
  */
 data class SpatialAudioParams(
     val soundProfile: AuraPalette = AuraPalette.NEBULA,
@@ -38,21 +45,16 @@ data class SpatialAudioParams(
     val asmrCloseness: Float = 0.72f,
     val bodyPosture: BodyPosture = BodyPosture.RECLINING,
     val bodyZone: BodyZone = BodyZone.CROWN,
-    val hapticsEnabled: Boolean = false
+    val hapticsEnabled: Boolean = false,
+    val scene: WorldScene = WorldScene.NONE,
+    val sceneLevel: Float = 0.0f,
+    val sceneOpenness: Float = 0.55f,
+    val sceneDensity: Float = 0.55f,
+    val sceneAzimuthDeg: Float = 0f,
+    val adaptToAmbientLight: Boolean = false,
+    val ambientLightNorm: Float = 0.55f
 )
 
-/**
- * On-device real-time stereo 8D spatial + Dual ASMR synthesizer.
- * Features:
- * - Constant-power 360° circular panning + Haas ITD interaural micro-delay (~0.6ms)
- * - Rear-head occlusion filtering
- * - Elevation psychoacoustic cueing (bright/airy overhead at CROWN, intimate at HANDS,
- *   warm/low-pass grounded at FEET, smooth cycle for BODY_SWEEP)
- * - Dual ASMR engine: Organic (sand brush, close rain, breath wind, dry leaves)
- *   and Crystalline (quartz sparks, glass drops, singing bowl)
- * - Near-field proximity whisper mode & accelerometer motion energy coupling
- * - Synchronized haptic crest pulse emission
- */
 class SpatialAuraAudioEngine {
 
     private val sampleRate = 44100
@@ -73,6 +75,9 @@ class SpatialAuraAudioEngine {
     private val _liveAzimuthDeg = MutableStateFlow(0f)
     val liveAzimuthDeg: StateFlow<Float> = _liveAzimuthDeg.asStateFlow()
 
+    private val _liveSceneAzimuthDeg = MutableStateFlow(0f)
+    val liveSceneAzimuthDeg: StateFlow<Float> = _liveSceneAzimuthDeg.asStateFlow()
+
     private val _liveElevation = MutableStateFlow(0f)
     val liveElevation: StateFlow<Float> = _liveElevation.asStateFlow()
 
@@ -91,7 +96,11 @@ class SpatialAuraAudioEngine {
             distanceMeters = newParams.distanceMeters.coerceIn(0.5f, 12.0f),
             asmrLevel = newParams.asmrLevel.coerceIn(0f, 1f),
             asmrCloseness = newParams.asmrCloseness.coerceIn(0f, 1f),
-            motionEnergy = newParams.motionEnergy.coerceIn(0f, 1f)
+            motionEnergy = newParams.motionEnergy.coerceIn(0f, 1f),
+            sceneLevel = newParams.sceneLevel.coerceIn(0f, 1f),
+            sceneOpenness = newParams.sceneOpenness.coerceIn(0f, 1f),
+            sceneDensity = newParams.sceneDensity.coerceIn(0f, 1f),
+            ambientLightNorm = newParams.ambientLightNorm.coerceIn(0f, 1f)
         )
     }
 
@@ -160,6 +169,7 @@ class SpatialAuraAudioEngine {
         val delayRight = FloatArray(maxItdSamples + 1)
         var delayIdx = 0
 
+        // Harmonic & motion phases
         var phaseBase = 0.0
         var phaseFifth = 0.0
         var phaseOctave = 0.0
@@ -171,7 +181,29 @@ class SpatialAuraAudioEngine {
         var bowlPhase = 0.0
         var masterGain = 0.0
 
-        // Filter states
+        // World scene synthesis phases & filters
+        var sceneDriftPhase = 0.0
+        var sceneWavePhase = 0.0
+        var sceneRumblePhase = 0.0
+        var scenePulseEnv = 0.0
+        var scenePulsePhase = 0.0
+        var scenePulseFreq = 58.0
+        var sceneChimeEnv = 0.0
+        var sceneChimePhase = 0.0
+        var sceneChimeFreq = 880.0
+        var sceneChimePan = 0.5
+        var scenePassEnv = 0.0
+        var scenePassPan = 0.0
+        var scenePassDir = 1.0
+        var sceneLpL = 0.0
+        var sceneLpR = 0.0
+        var sceneSubLp = 0.0
+        var sceneEchoBufL = FloatArray(6615) // ~150 ms open-space delay
+        var sceneEchoBufR = FloatArray(7938) // ~180 ms open-space delay
+        var echoIdxL = 0
+        var echoIdxR = 0
+
+        // Noise & body filter states
         var b0 = 0.0
         var b1 = 0.0
         var b2 = 0.0
@@ -181,7 +213,7 @@ class SpatialAuraAudioEngine {
         var rearLpLeft = 0.0
         var rearLpRight = 0.0
 
-        // Micro-event grain state (rain drops, leaf crackles, quartz sparks, glass drops)
+        // Micro-event grain state (ASMR)
         var grainEnv = 0.0
         var grainPhase = 0.0
         var grainFreq = 2400.0
@@ -191,6 +223,7 @@ class SpatialAuraAudioEngine {
 
         val rng = Random(42)
         var lastHapticSign = 0
+        val twoPi = 2.0 * PI
 
         try {
             track.play()
@@ -214,9 +247,25 @@ class SpatialAuraAudioEngine {
                 p.motionEnergy.toDouble() * 0.18
             }
 
-            // Gentle harmonic attenuation when in near-field whisper mode so ASMR shines
-            val droneScale = if (p.isNearField) 0.55 else (0.95 - p.asmrLevel.toDouble() * 0.28)
-            val targetGain = p.intensity.toDouble() * 0.44
+            // Optional ambient light adaptation softens level & brightness gently in dim rooms
+            val lightScale = if (p.adaptToAmbientLight) {
+                (0.68 + p.ambientLightNorm.toDouble() * 0.36).coerceIn(0.65, 1.05)
+            } else {
+                1.0
+            }
+            val lightBrightness = if (p.adaptToAmbientLight) {
+                (0.76 + p.ambientLightNorm.toDouble() * 0.28).coerceIn(0.72, 1.04)
+            } else {
+                1.0
+            }
+
+            val hasScene = p.scene != WorldScene.NONE && p.sceneLevel > 0.01f
+            val droneScale = when {
+                p.isNearField -> 0.48
+                hasScene -> (0.64 - p.sceneLevel.toDouble() * 0.18).coerceAtLeast(0.32)
+                else -> 0.95 - p.asmrLevel.toDouble() * 0.28
+            }
+            val targetGain = p.intensity.toDouble() * 0.46 * lightScale
 
             val (ratio2, ratio3, noiseAmt, shimmerAmt) = when (p.soundProfile) {
                 AuraPalette.NEBULA -> ProfileSpec(1.498, 2.0, 0.06, 0.15)
@@ -229,15 +278,23 @@ class SpatialAuraAudioEngine {
             val distAtten = if (p.isNearField) {
                 1.04
             } else {
-                1.0 / (1.0 + (p.distanceMeters.toDouble() - 0.5) * 0.11)
+                1.0 / (1.0 + (p.distanceMeters.toDouble() - 0.5) * 0.10)
             }
-            val twoPi = 2.0 * PI
+
             var peakSample = 0.0
             var latestAzimuthDeg = 0f
+            var latestSceneAzDeg = 0f
             var latestElevation = 0f
             var hapticTriggered = false
-
             val speedMult = 1.0 + motionBoost * 0.85
+
+            val openness = p.sceneOpenness.toDouble()
+            val density = p.sceneDensity.toDouble()
+            val sceneGain = p.sceneLevel.toDouble() * 0.72 * (1.0 + motionBoost * 0.25)
+
+            // Relative scene azimuth anchored in user's calibrated orientation frame
+            val relSceneDeg = (((p.sceneAzimuthDeg - p.deviceHeadingDeg) % 360f) + 360f) % 360f
+            val sceneRadBase = Math.toRadians(relSceneDeg.toDouble())
 
             for (i in 0 until bufferFrames) {
                 masterGain += (targetGain - masterGain) * 0.0025
@@ -256,7 +313,7 @@ class SpatialAuraAudioEngine {
                 val elevation = (baseElevation + pitchInfluence).coerceIn(-1.0, 1.0)
                 latestElevation = elevation.toFloat()
 
-                // Azimuth 8D orbit
+                // Azimuth 8D orbit for the body/harmonic layer
                 val azRad = when (p.spatialMode) {
                     SpatialMode.ORBIT_8D -> {
                         orbitPhase += (p.orbitSpeed.toDouble() * 0.34 * speedMult * twoPi) / sampleRate
@@ -278,43 +335,34 @@ class SpatialAuraAudioEngine {
                 val sinAz = sin(azRad)
                 val cosAz = cos(azRad)
 
-                // Detect gentle crossing across center/palms for synchronized haptic pulse
                 val currentSign = if (sinAz >= 0.0) 1 else -1
                 if (p.hapticsEnabled && lastHapticSign != 0 && currentSign != lastHapticSign) {
                     hapticTriggered = true
                 }
                 lastHapticSign = currentSign
 
-                // Constant power pan intensified when close / ASMR near-field
                 val panSpread = 0.78 + closenessBoost * 0.22
                 val panAngle = (sinAz * panSpread + 1.0) * 0.25 * PI
                 val panL = cos(panAngle)
                 val panR = sin(panAngle)
 
-                // Haas ITD delay
                 val itdSamples = (sinAz * maxItdSamples * (0.65 + closenessBoost * 0.35)).toInt()
                 val delaySamplesL = if (itdSamples > 0) itdSamples else 0
                 val delaySamplesR = if (itdSamples < 0) -itdSamples else 0
 
-                // Elevation + rear-head occlusion filter coefficient
-                // Crown (+1): brighter open air; Feet (-1): warm low-pass rolloff
                 val rearFactor = ((1.0 - cosAz) * 0.5).coerceIn(0.0, 1.0)
                 val elevAlpha = when {
-                    elevation < 0.0 -> 0.22 + elevation * 0.14 // 0.08 at feet (warm/grounded)
-                    else -> 0.22 + elevation * 0.28            // 0.50 at crown (airy/bright)
+                    elevation < 0.0 -> 0.22 + elevation * 0.14
+                    else -> 0.22 + elevation * 0.28
                 }
-                val lpAlpha = (elevAlpha - rearFactor * 0.14).coerceIn(0.06, 0.62)
-
-                // Sub-bass grounding warmth increases smoothly toward FEET
+                val lpAlpha = ((elevAlpha - rearFactor * 0.14) * lightBrightness).coerceIn(0.06, 0.64)
                 val feetWarmth = ((-elevation).coerceAtLeast(0.0)) * 0.20
 
-                // Breathing LFO
                 val lfoRate = if (p.bodyPosture == BodyPosture.LYING_DOWN) 0.16 else 0.22 * speedMult
                 phaseLfo += (lfoRate * twoPi) / sampleRate
                 if (phaseLfo > twoPi) phaseLfo -= twoPi
                 val breath = 0.70 + 0.30 * sin(phaseLfo)
 
-                // Harmonic aura oscillators
                 phaseBase += (baseFreq * twoPi) / sampleRate
                 phaseFifth += (baseFreq * ratio2 * twoPi) / sampleRate
                 phaseOctave += (baseFreq * ratio3 * twoPi) / sampleRate
@@ -324,12 +372,13 @@ class SpatialAuraAudioEngine {
                 if (phaseOctave > twoPi) phaseOctave -= twoPi
                 if (phaseBinaural > twoPi) phaseBinaural -= twoPi
 
-                // Base pink noise
                 val white = rng.nextDouble() * 2.0 - 1.0
                 b0 = 0.997 * b0 + white * 0.029
                 b1 = 0.985 * b1 + white * 0.032
                 b2 = 0.950 * b2 + white * 0.048
                 val pink = (b0 + b1 + b2) * 0.35
+                val hpWhite = white - hpPrevL
+                hpPrevL = white * 0.85
 
                 val padCore = (
                     sin(phaseBase) * (0.50 + feetWarmth) +
@@ -337,15 +386,12 @@ class SpatialAuraAudioEngine {
                         sin(phaseOctave) * shimmerAmt * (0.55 + 0.45 * sin(phaseLfo * 1.7))
                     ) * droneScale
 
-                // --- DUAL ASMR TEXTURE ENGINE ---
+                // --- 1) BODY ASMR TEXTURE ---
                 var asmrL = 0.0
                 var asmrR = 0.0
-                val asmrGain = p.asmrLevel.toDouble() * (0.65 + closenessBoost * 0.45) * (1.0 + motionBoost * 0.5)
+                val asmrGain = p.asmrLevel.toDouble() * (0.65 + closenessBoost * 0.45) * (1.0 + motionBoost * 0.45)
 
                 if (p.asmrTexture != AsmrTexture.NONE && asmrGain > 0.01) {
-                    val hpWhite = white - hpPrevL
-                    hpPrevL = white * 0.85
-
                     when (p.asmrTexture) {
                         AsmrTexture.SAND_BRUSH -> {
                             brushPhase += (0.36 * speedMult * twoPi) / sampleRate
@@ -442,39 +488,166 @@ class SpatialAuraAudioEngine {
                         AsmrTexture.NONE -> Unit
                     }
 
-                    // Keep ASMR subtly shaped so it feels crisp yet velvety
                     lpAsmrL += (0.48 + elevation * 0.14).coerceIn(0.22, 0.72) * (asmrL - lpAsmrL)
                     lpAsmrR += (0.48 + elevation * 0.14).coerceIn(0.22, 0.72) * (asmrR - lpAsmrR)
                     asmrL = lpAsmrL * asmrGain
                     asmrR = lpAsmrR * asmrGain
                 }
 
-                val rawL = (padCore * 0.72 + sin(phaseBase) * 0.14 * droneScale + pink * noiseAmt * droneScale) * breath + asmrL
-                val rawR = (padCore * 0.72 + sin(phaseBinaural) * 0.14 * droneScale + pink * noiseAmt * droneScale) * breath + asmrR
+                // Body layer stereo mix through ITD + elevation filter
+                val rawBodyL = (padCore * 0.72 + sin(phaseBase) * 0.14 * droneScale + pink * noiseAmt * droneScale) * breath + asmrL
+                val rawBodyR = (padCore * 0.72 + sin(phaseBinaural) * 0.14 * droneScale + pink * noiseAmt * droneScale) * breath + asmrR
 
-                // ITD delay buffer
-                delayLeft[delayIdx] = rawL.toFloat()
-                delayRight[delayIdx] = rawR.toFloat()
-
+                delayLeft[delayIdx] = rawBodyL.toFloat()
+                delayRight[delayIdx] = rawBodyR.toFloat()
                 val readIdxL = (delayIdx - delaySamplesL + delayLeft.size) % delayLeft.size
                 val readIdxR = (delayIdx - delaySamplesR + delayRight.size) % delayRight.size
                 delayIdx = (delayIdx + 1) % delayLeft.size
 
-                var outL = delayLeft[readIdxL].toDouble() * panL * distAtten * masterGain
-                var outR = delayRight[readIdxR].toDouble() * panR * distAtten * masterGain
+                var bodyOutL = delayLeft[readIdxL].toDouble() * panL * distAtten
+                var bodyOutR = delayRight[readIdxR].toDouble() * panR * distAtten
+                rearLpLeft += lpAlpha * (bodyOutL - rearLpLeft)
+                rearLpRight += lpAlpha * (bodyOutR - rearLpRight)
+                bodyOutL = rearLpLeft
+                bodyOutR = rearLpRight
 
-                // Apply combined elevation + rear-head filter
-                rearLpLeft += lpAlpha * (outL - rearLpLeft)
-                rearLpRight += lpAlpha * (outR - rearLpRight)
-                outL = rearLpLeft
-                outR = rearLpRight
+                // --- 2) PROCEDURAL WORLD-SCENE LAYER (flows, openness, density) ---
+                var scL = 0.0
+                var scR = 0.0
+                if (hasScene) {
+                    sceneDriftPhase += ((0.06 + density * 0.09) * twoPi) / sampleRate
+                    sceneWavePhase += ((0.11 + (1.0 - openness) * 0.12) * twoPi) / sampleRate
+                    if (sceneDriftPhase > twoPi) sceneDriftPhase -= twoPi
+                    if (sceneWavePhase > twoPi) sceneWavePhase -= twoPi
 
-                val sampleL = (outL.coerceIn(-0.95, 0.95) * Short.MAX_VALUE).toInt().toShort()
-                val sampleR = (outR.coerceIn(-0.95, 0.95) * Short.MAX_VALUE).toInt().toShort()
+                    val liveSceneRad = sceneRadBase + sin(sceneDriftPhase) * (0.18 + openness * 0.25)
+                    latestSceneAzDeg = ((((Math.toDegrees(liveSceneRad) % 360.0) + 360.0) % 360.0)).toFloat()
+                    val scSin = sin(liveSceneRad)
+                    val scPanAngle = (scSin * (0.55 + openness * 0.42) + 1.0) * 0.25 * PI
+                    val scPanL = cos(scPanAngle)
+                    val scPanR = sin(scPanAngle)
+
+                    // Smooth passing traffic / wind gust envelope
+                    if (scenePassEnv < 0.004 && rng.nextDouble() < (0.000018 + density * 0.00008)) {
+                        scenePassEnv = 0.72 + rng.nextDouble() * 0.35
+                        scenePassDir = if (rng.nextBoolean()) 1.0 else -1.0
+                        scenePassPan = -scenePassDir
+                    }
+                    scenePassEnv *= 0.99982
+                    scenePassPan = (scenePassPan + scenePassDir * (0.000022 + density * 0.000028)).coerceIn(-1.0, 1.0)
+                    val passAngle = (scenePassPan + 1.0) * 0.25 * PI
+
+                    sceneSubLp += 0.028 * (pink - sceneSubLp)
+
+                    when (p.scene) {
+                        WorldScene.TOKYO_CROSSING -> {
+                            // Wet street rain bed + sweeping night traffic + gentle crosswalk chimes
+                            val streetWash = pink * (0.38 + density * 0.30) + hpWhite * (0.07 + openness * 0.06)
+                            val carSweep = (pink * 0.75 + sceneSubLp * 0.85) * scenePassEnv * (0.55 + density * 0.45)
+
+                            if (sceneChimeEnv < 0.002 && rng.nextDouble() < 0.00006 + density * 0.00016) {
+                                sceneChimeEnv = 0.24 + rng.nextDouble() * 0.20
+                                sceneChimeFreq = when (rng.nextInt(4)) {
+                                    0 -> 784.0
+                                    1 -> 987.7
+                                    2 -> 1174.7
+                                    else -> 1318.5
+                                }
+                                sceneChimePan = rng.nextDouble()
+                            }
+                            sceneChimeEnv *= 0.99945
+                            sceneChimePhase += (sceneChimeFreq * twoPi) / sampleRate
+                            if (sceneChimePhase > twoPi) sceneChimePhase -= twoPi
+                            val chime = sin(sceneChimePhase) * sceneChimeEnv * 0.22
+
+                            scL = streetWash * scPanL * 0.9 + carSweep * cos(passAngle) + chime * (1.0 - sceneChimePan)
+                            scR = streetWash * scPanR * 0.9 + carSweep * sin(passAngle) + chime * sceneChimePan
+                        }
+
+                        WorldScene.WALL_STREET -> {
+                            // Dense architectural canyon hum + rapid subtle city pulse + passing flow
+                            sceneRumblePhase += (64.0 * twoPi) / sampleRate
+                            if (sceneRumblePhase > twoPi) sceneRumblePhase -= twoPi
+                            val canyonBed = (sceneSubLp * (1.15 - openness * 0.4) + sin(sceneRumblePhase) * 0.16) * (0.7 + density * 0.35)
+                            val passFlow = (pink * 0.82 + hpWhite * 0.06) * scenePassEnv * (0.6 + density * 0.5)
+
+                            if (scenePulseEnv < 0.003 && rng.nextDouble() < 0.00008 + density * 0.00022) {
+                                scenePulseEnv = 0.26 + rng.nextDouble() * 0.22
+                                scenePulseFreq = 82.0 + rng.nextDouble() * 38.0
+                            }
+                            scenePulseEnv *= 0.9989
+                            scenePulsePhase += (scenePulseFreq * twoPi) / sampleRate
+                            if (scenePulsePhase > twoPi) scenePulsePhase -= twoPi
+                            val cityPulse = sin(scenePulsePhase) * scenePulseEnv * 0.25
+
+                            scL = canyonBed * (0.65 + 0.35 * scPanL) + passFlow * cos(passAngle) + cityPulse * scPanL
+                            scR = canyonBed * (0.65 + 0.35 * scPanR) + passFlow * sin(passAngle) + cityPulse * scPanR
+                        }
+
+                        WorldScene.STATUE_LIBERTY -> {
+                            // Wide harbor water lapping + expansive sea breeze + soft distant ferry fifth
+                            val harborWave = (sin(sceneWavePhase) * 0.5 + 0.5)
+                            val waterLap = (pink * 0.72 + sceneSubLp * 0.55) * (0.34 + harborWave * 0.62)
+                            val seaBreeze = (pink * 0.32 + hpWhite * (0.09 + openness * 0.07)) * (0.45 + 0.55 * sin(sceneDriftPhase * 1.4))
+
+                            sceneRumblePhase += (110.0 * twoPi) / sampleRate
+                            if (sceneRumblePhase > twoPi) sceneRumblePhase -= twoPi
+                            val distantHorn = (sin(sceneRumblePhase) * 0.7 + sin(sceneRumblePhase * 1.5) * 0.3) *
+                                (0.04 + 0.07 * maxOf(0.0, sin(sceneDriftPhase - 1.2))) * (0.4 + density * 0.6)
+
+                            scL = (waterLap * 0.7 + seaBreeze * scPanL) + distantHorn * scPanL
+                            scR = (waterLap * 0.72 + seaBreeze * scPanR) + distantHorn * scPanR
+                        }
+
+                        WorldScene.TEOTIHUACAN -> {
+                            // Monumental open-air wind + deep spaced ceremonial stone drum resonance
+                            val windSwell = 0.35 + 0.65 * (sin(sceneWavePhase * 0.65) * 0.5 + 0.5)
+                            val stoneWind = (pink * 0.68 + hpWhite * (0.06 + openness * 0.08)) * windSwell
+
+                            if (scenePulseEnv < 0.002 && rng.nextDouble() < 0.000018 + density * 0.000045) {
+                                scenePulseEnv = 0.52 + rng.nextDouble() * 0.25
+                                scenePulseFreq = 52.0 + rng.nextDouble() * 14.0
+                            }
+                            scenePulseEnv *= 0.99962
+                            scenePulsePhase += (scenePulseFreq * twoPi) / sampleRate
+                            if (scenePulsePhase > twoPi) scenePulsePhase -= twoPi
+                            val drum = sin(scenePulsePhase) * scenePulseEnv * 0.42
+
+                            scL = stoneWind * (0.55 + 0.45 * scPanL) + drum * 0.85
+                            scR = stoneWind * (0.55 + 0.45 * scPanR) + drum * 0.82
+                        }
+
+                        WorldScene.NONE -> Unit
+                    }
+
+                    // Openness filter & open-air stereo echo reflection
+                    val sceneCutoff = (0.09 + openness * 0.46) * lightBrightness
+                    sceneLpL += sceneCutoff.coerceIn(0.07, 0.68) * (scL - sceneLpL)
+                    sceneLpR += sceneCutoff.coerceIn(0.07, 0.68) * (scR - sceneLpR)
+
+                    val echoFb = (0.14 + openness * 0.42).coerceIn(0.12, 0.56)
+                    val echoWet = (0.08 + openness * 0.34).coerceIn(0.06, 0.44)
+                    val delayedL = sceneEchoBufL[echoIdxL].toDouble()
+                    val delayedR = sceneEchoBufR[echoIdxR].toDouble()
+                    sceneEchoBufL[echoIdxL] = (sceneLpL + delayedR * echoFb).toFloat().coerceIn(-1f, 1f)
+                    sceneEchoBufR[echoIdxR] = (sceneLpR + delayedL * echoFb).toFloat().coerceIn(-1f, 1f)
+                    echoIdxL = (echoIdxL + 1) % sceneEchoBufL.size
+                    echoIdxR = (echoIdxR + 1) % sceneEchoBufR.size
+
+                    scL = (sceneLpL + delayedL * echoWet) * sceneGain
+                    scR = (sceneLpR + delayedR * echoWet) * sceneGain
+                } else {
+                    latestSceneAzDeg = p.sceneAzimuthDeg
+                }
+
+                val mixL = (bodyOutL + scL) * masterGain
+                val mixR = (bodyOutR + scR) * masterGain
+                val sampleL = (mixL.coerceIn(-0.95, 0.95) * Short.MAX_VALUE).toInt().toShort()
+                val sampleR = (mixR.coerceIn(-0.95, 0.95) * Short.MAX_VALUE).toInt().toShort()
                 pcmBuffer[i * 2] = sampleL
                 pcmBuffer[i * 2 + 1] = sampleR
 
-                val amp = maxOf(abs(outL), abs(outR))
+                val amp = maxOf(abs(mixL), abs(mixR))
                 if (amp > peakSample) peakSample = amp
             }
 
@@ -491,6 +664,7 @@ class SpatialAuraAudioEngine {
             frameCounter++
             if (frameCounter % 2 == 0) {
                 _liveAzimuthDeg.value = latestAzimuthDeg
+                _liveSceneAzimuthDeg.value = latestSceneAzDeg
                 _liveElevation.value = latestElevation
                 _liveAmplitude.value = (peakSample * 2.8).coerceIn(0.0, 1.0).toFloat()
             }

@@ -93,7 +93,7 @@ object QrPortalUtils {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             letterSpacing = 0.14f
         }
-        canvas.drawText("ONDA AURA · PORTAL ESPACIAL", width / 2f, 118f, eyebrowPaint)
+        canvas.drawText("AURA · PORTAL ESPACIAL", width / 2f, 118f, eyebrowPaint)
 
         // Aura Title
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -111,9 +111,11 @@ object QrPortalUtils {
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
+        val scene = aura.sceneEnum()
+        val scenePart = if (scene != com.example.model.WorldScene.NONE) "${scene.shortLabel} · " else ""
         val asmrLabel = aura.asmrTextureEnum().shortLabel
         canvas.drawText(
-            "${aura.frequencyHz} Hz · ${aura.bodyZoneEnum().shortLabel} · ASMR $asmrLabel",
+            "$scenePart${aura.frequencyHz} Hz · ${aura.bodyZoneEnum().shortLabel} · $asmrLabel",
             width / 2f,
             252f,
             metaPaint
@@ -144,7 +146,8 @@ object QrPortalUtils {
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        val postureHint = "Postura sugerida: ${aura.bodyPostureEnum().displayName}"
+        val customHint = aura.portalHint?.takeIf { it.isNotBlank() }
+        val postureHint = customHint?.take(48) ?: "Postura sugerida: ${aura.bodyPostureEnum().displayName}"
         canvas.drawText(postureHint, width / 2f, 1025f, footerPaint)
 
         val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -154,7 +157,7 @@ object QrPortalUtils {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         canvas.drawText(
-            "Escanea con Onda Aura y usa auriculares · por ${aura.authorName.take(24)}",
+            "Escanea con Aura y usa auriculares · por ${aura.authorName.take(24)}",
             width / 2f,
             1085f,
             tipPaint
@@ -185,7 +188,7 @@ object QrPortalUtils {
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(
                 Intent.EXTRA_TEXT,
-                "Escanea este portal QR en Onda Aura para sentir \"${aura.title}\" (${aura.frequencyHz} Hz · ASMR ${aura.asmrTextureEnum().displayName}). Código: $portalCode"
+                "Escanea este portal QR en Aura para entrar a \"${aura.title}\" (${aura.frequencyHz} Hz · ${aura.asmrTextureEnum().displayName}). Código: $portalCode"
             )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

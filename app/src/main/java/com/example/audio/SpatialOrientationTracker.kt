@@ -10,13 +10,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.sqrt
 
 /**
- * Multi-sensor hypersensory hub combining:
- * - ROTATION_VECTOR: azimuth (0..360°), pitch tilt (-90..90°), suggested body posture
+ * Multi-sensor hybrid-space hub combining:
+ * - ROTATION_VECTOR: calibrated azimuth (0..360°), pitch tilt (-90..90°), posture hint
  * - ACCELEROMETER: linear motion energy & walking sway (0..1)
  * - PROXIMITY: intimate near-field detection (close to face/pillow)
+ * - LIGHT: optional ambient light level for subtle brightness/intensity adaptation
  */
 class SpatialOrientationTracker(context: Context) : SensorEventListener {
 
@@ -26,10 +28,12 @@ class SpatialOrientationTracker(context: Context) : SensorEventListener {
     private val rotationSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
     private val accelSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val proximitySensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+    private val lightSensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)
 
     private val rotationMatrix = FloatArray(9)
     private val orientationAngles = FloatArray(3)
-    private var smoothedHeading = 0f
+    private var rawSmoothedHeading = 0f
+    private var frontOffsetDeg = 0f
     private var smoothedPitch = 0f
     private var hasInitialHeading = false
 
@@ -48,6 +52,12 @@ class SpatialOrientationTracker(context: Context) : SensorEventListener {
     private val _isNearField = MutableStateFlow(false)
     val isNearField: StateFlow<Boolean> = _isNearField.asStateFlow()
 
+    private val _ambientLightLux = MutableStateFlow(120f)
+    val ambientLightLux: StateFlow<Float> = _ambientLightLux.asStateFlow()
+
+    private val _ambientLightNorm = MutableStateFlow(0.55f)
+    val ambientLightNorm: StateFlow<Float> = _ambientLightNorm.asStateFlow()
+
     private val _suggestedPosture = MutableStateFlow(BodyPosture.RECLINING)
     val suggestedPosture: StateFlow<BodyPosture> = _suggestedPosture.asStateFlow()
 
@@ -57,6 +67,14 @@ class SpatialOrientationTracker(context: Context) : SensorEventListener {
     val hasProximitySensor: Boolean
         get() = proximitySensor != null
 
+    val hasLightSensor: Boolean
+        get() = lightSensor != null
+
+    fun calibrateFrontHere() {
+        frontOffsetDeg = rawSmoothedHeading
+        _headingDeg.value = 0f
+    }
+
     fun start() {
         rotationSensor?.let {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
@@ -65,6 +83,9 @@ class SpatialOrientationTracker(context: Context) : SensorEventListener {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
         }
         proximitySensor?.let {
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+        lightSensor?.let {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
     }
@@ -85,18 +106,18 @@ class SpatialOrientationTracker(context: Context) : SensorEventListener {
                 val rawPitch = Math.toDegrees(orientationAngles[1].toDouble()).toFloat()
 
                 if (!hasInitialHeading) {
-                    smoothedHeading = rawAzimuth
+                    rawSmoothedHeading = rawAzimuth
                     smoothedPitch = rawPitch
                     hasInitialHeading = true
                 } else {
-                    var delta = rawAzimuth - smoothedHeading
+                    var delta = rawAzimuth - rawSmoothedHeading
                     while (delta > 180f) delta -= 360f
                     while (delta < -180f) delta += 360f
-                    smoothedHeading = (smoothedHeading + delta * 0.18f + 360f) % 360f
+                    rawSmoothedHeading = (rawSmoothedHeading + delta * 0.18f + 360f) % 360f
                     smoothedPitch += (rawPitch - smoothedPitch) * 0.15f
                 }
 
-                _headingDeg.value = smoothedHeading
+                _headingDeg.value = ((rawSmoothedHeading - frontOffsetDeg) % 360f + 360f) % 360f
                 _pitchDeg.value = smoothedPitch
                 updateSuggestedPosture()
             }
@@ -121,6 +142,14 @@ class SpatialOrientationTracker(context: Context) : SensorEventListener {
                 val maxRange = sensorEvent.sensor.maximumRange.coerceAtLeast(1f)
                 val distance = sensorEvent.values.firstOrNull() ?: maxRange
                 _isNearField.value = distance < maxRange * 0.6f && distance < 5f
+            }
+
+            Sensor.TYPE_LIGHT -> {
+                val lux = sensorEvent.values.firstOrNull()?.coerceAtLeast(0f) ?: 120f
+                _ambientLightLux.value = lux
+                // Log scale maps 0 lux -> 0.0, ~100 lux -> 0.55, ~1000+ lux -> 0.90..1.0
+                val norm = (log10(lux + 1f) / 3.2f).coerceIn(0f, 1f)
+                _ambientLightNorm.value += (norm - _ambientLightNorm.value) * 0.2f
             }
         }
     }

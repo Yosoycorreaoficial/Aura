@@ -105,7 +105,7 @@ private data class NavTab(
     val testTag: String
 )
 
-private val APP_TABS = listOf(
+private val MAIN_TABS = listOf(
     NavTab(ROUTE_COMMUNITY, R.string.nav_community, Icons.Filled.Public, Icons.Outlined.Public, "nav_community"),
     NavTab(ROUTE_STUDIO, R.string.nav_studio, Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq, "nav_studio"),
     NavTab(ROUTE_PROFILE, R.string.nav_profile, Icons.Filled.Person, Icons.Outlined.Person, "nav_profile")
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             OndaAuraTheme {
-                OndaAuraRoot(
+                AuraAppRoot(
                     pendingPortalCode = pendingPortalCode,
                     onConsumePortalCode = { pendingPortalCode = null }
                 )
@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun OndaAuraRoot(
+private fun AuraAppRoot(
     pendingPortalCode: String?,
     onConsumePortalCode: () -> Unit
 ) {
@@ -226,10 +226,12 @@ private fun AuthenticatedAuraApp(
     val isResolvingPortal by viewModel.isResolvingPortal.collectAsStateWithLifecycle()
     val isAudioPlaying by viewModel.isAudioPlaying.collectAsStateWithLifecycle()
     val liveAzimuthDeg by viewModel.liveAzimuthDeg.collectAsStateWithLifecycle()
+    val liveSceneAzimuthDeg by viewModel.liveSceneAzimuthDeg.collectAsStateWithLifecycle()
     val liveElevation by viewModel.liveElevation.collectAsStateWithLifecycle()
     val liveAmplitude by viewModel.liveAmplitude.collectAsStateWithLifecycle()
     val deviceHeadingDeg by viewModel.deviceHeadingDeg.collectAsStateWithLifecycle()
     val motionEnergy by viewModel.motionEnergy.collectAsStateWithLifecycle()
+    val ambientLightLux by viewModel.ambientLightLux.collectAsStateWithLifecycle()
     val isNearField by viewModel.isNearField.collectAsStateWithLifecycle()
     val suggestedPosture by viewModel.suggestedPosture.collectAsStateWithLifecycle()
     val isSensorEnabled by viewModel.isSensorEnabled.collectAsStateWithLifecycle()
@@ -279,7 +281,7 @@ private fun AuthenticatedAuraApp(
                             contentColor = LuminousWhite,
                             windowInsets = WindowInsets.navigationBars
                         ) {
-                            APP_TABS.forEach { tab ->
+                            MAIN_TABS.forEach { tab ->
                                 val selected = currentRoute == tab.route
                                 NavigationBarItem(
                                     selected = selected,
@@ -321,7 +323,7 @@ private fun AuthenticatedAuraApp(
                             contentColor = LuminousWhite,
                             modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                         ) {
-                            APP_TABS.forEach { tab ->
+                            MAIN_TABS.forEach { tab ->
                                 val selected = currentRoute == tab.route
                                 NavigationRailItem(
                                     selected = selected,
@@ -359,6 +361,10 @@ private fun AuthenticatedAuraApp(
                                 selectedVibeFilter = selectedVibeFilter,
                                 onSelectVibeFilter = viewModel::selectVibeFilter,
                                 onOpenPlayer = viewModel::openPlayer,
+                                onRemixInStudio = { aura ->
+                                    viewModel.loadAuraIntoStudio(aura)
+                                    navigateToTab(ROUTE_STUDIO)
+                                },
                                 onOpenStudio = { navigateToTab(ROUTE_STUDIO) },
                                 onOpenQrScanner = viewModel::openQrScanner,
                                 onQrClick = viewModel::openQrDialog,
@@ -373,14 +379,20 @@ private fun AuthenticatedAuraApp(
                                 isPlaying = isAudioPlaying && activePlayerAura == null,
                                 isSensorEnabled = isSensorEnabled,
                                 isSensorAvailable = viewModel.isSensorAvailable,
+                                hasLightSensor = viewModel.hasLightSensor,
                                 liveAzimuthDeg = liveAzimuthDeg,
+                                liveSceneAzimuthDeg = liveSceneAzimuthDeg,
                                 liveElevation = liveElevation,
                                 liveAmplitude = liveAmplitude,
                                 suggestedPosture = suggestedPosture,
                                 motionEnergy = motionEnergy,
+                                ambientLightLux = ambientLightLux,
                                 isNearField = isNearField,
                                 isPublishing = isPublishing,
                                 onUpdateDraft = viewModel::updateDraft,
+                                onSelectScene = viewModel::selectSceneInStudio,
+                                onExploreRandomFlow = viewModel::exploreRandomFlow,
+                                onCalibrateFront = viewModel::calibrateFrontHere,
                                 onTogglePreview = viewModel::toggleStudioPreview,
                                 onToggleSensor = viewModel::toggleSensorTracking,
                                 onPublish = {
@@ -416,7 +428,6 @@ private fun AuthenticatedAuraApp(
             }
         }
 
-        // Full-screen immersive 8D spatial + ASMR player overlay
         AnimatedVisibility(
             visible = activePlayerAura != null,
             enter = fadeIn() + slideInVertically { it / 8 },
@@ -431,6 +442,7 @@ private fun AuthenticatedAuraApp(
                     isResonated = isResonated,
                     isSaved = isSaved,
                     liveAzimuthDeg = liveAzimuthDeg,
+                    liveSceneAzimuthDeg = liveSceneAzimuthDeg,
                     liveElevation = liveElevation,
                     liveAmplitude = liveAmplitude,
                     deviceHeadingDeg = deviceHeadingDeg,
@@ -440,6 +452,7 @@ private fun AuthenticatedAuraApp(
                     onClose = viewModel::closePlayer,
                     onTogglePlay = viewModel::togglePlayerPlayback,
                     onToggleSensor = viewModel::toggleSensorTracking,
+                    onCalibrateFront = viewModel::calibrateFrontHere,
                     onToggleResonance = { viewModel.toggleResonance(aura) },
                     onToggleSaved = { viewModel.toggleSaved(aura, isSaved) },
                     onOpenQr = { viewModel.openQrDialog(aura) },
@@ -447,21 +460,24 @@ private fun AuthenticatedAuraApp(
                         viewModel.loadAuraIntoStudio(aura)
                         navigateToTab(ROUTE_STUDIO)
                     },
-                    onUpdateSpatialTuning = { dist, speed, az, zone, posture, haptics ->
+                    onUpdateSpatialTuning = { dist, speed, az, zone, posture, haptics, scLvl, scOpen, scDens, scAz ->
                         viewModel.updatePlayerSpatialTuning(
                             distanceMeters = dist,
                             orbitSpeed = speed,
                             azimuthDeg = az,
                             bodyZone = zone,
                             bodyPosture = posture,
-                            hapticsEnabled = haptics
+                            hapticsEnabled = haptics,
+                            sceneLevel = scLvl,
+                            sceneOpenness = scOpen,
+                            sceneDensity = scDens,
+                            sceneAzimuthDeg = scAz
                         )
                     }
                 )
             }
         }
 
-        // Hybrid QR Scanner overlay
         AnimatedVisibility(
             visible = isScannerOpen,
             enter = fadeIn() + slideInVertically { it / 10 },
@@ -474,7 +490,6 @@ private fun AuthenticatedAuraApp(
             )
         }
 
-        // Branded QR Portal Card Dialog
         qrDialogAura?.let { aura ->
             QrPortalDialog(
                 aura = aura,

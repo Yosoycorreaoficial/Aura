@@ -53,6 +53,12 @@ service cloud.firestore {
       return val is string && val in ['CROWN', 'HANDS', 'FEET', 'BODY_SWEEP'];
     }
 
+    function isValidWorldScene(val) {
+      return val is string && val in [
+        'NONE', 'TOKYO_CROSSING', 'WALL_STREET', 'STATUE_LIBERTY', 'TEOTIHUACAN'
+      ];
+    }
+
     function isValidPortalCode(val) {
       return val is string && val.size() >= 4 && val.size() <= 16 && val.matches('^[A-Z0-9\\-]+$');
     }
@@ -90,6 +96,12 @@ service cloud.firestore {
              (!('bodyPosture' in data) || isValidBodyPosture(data.bodyPosture)) &&
              (!('bodyZone' in data) || isValidBodyZone(data.bodyZone)) &&
              (!('hapticsEnabled' in data) || data.hapticsEnabled is bool) &&
+             (!('sceneId' in data) || isValidWorldScene(data.sceneId)) &&
+             (!('sceneLevel' in data) || (data.sceneLevel is number && data.sceneLevel >= 0 && data.sceneLevel <= 1.0)) &&
+             (!('sceneOpenness' in data) || (data.sceneOpenness is number && data.sceneOpenness >= 0 && data.sceneOpenness <= 1.0)) &&
+             (!('sceneDensity' in data) || (data.sceneDensity is number && data.sceneDensity >= 0 && data.sceneDensity <= 1.0)) &&
+             (!('sceneAzimuthDeg' in data) || (data.sceneAzimuthDeg is number && data.sceneAzimuthDeg >= 0 && data.sceneAzimuthDeg <= 360)) &&
+             (!('portalHint' in data) || (data.portalHint is string && data.portalHint.size() <= 120)) &&
              (!('portalCode' in data) || isValidPortalCode(data.portalCode)) &&
              (!('remixedFromId' in data) || isValidId(data.remixedFromId)) &&
              data.resonanceCount is int && data.resonanceCount >= 0 &&
@@ -117,6 +129,7 @@ service cloud.firestore {
              (!('asmrTexture' in data) || isValidAsmrTexture(data.asmrTexture)) &&
              (!('bodyPosture' in data) || isValidBodyPosture(data.bodyPosture)) &&
              (!('bodyZone' in data) || isValidBodyZone(data.bodyZone)) &&
+             (!('sceneId' in data) || isValidWorldScene(data.sceneId)) &&
              (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
@@ -176,7 +189,8 @@ service cloud.firestore {
                          incoming().keys().hasAll(['auraId', 'title', 'authorName', 'palette', 'frequencyHz', 'createdAt']) &&
                          incoming().keys().hasOnly([
                            'auraId', 'portalCode', 'title', 'authorName', 'palette',
-                           'frequencyHz', 'asmrTexture', 'bodyPosture', 'bodyZone', 'note', 'createdAt'
+                           'frequencyHz', 'asmrTexture', 'bodyPosture', 'bodyZone',
+                           'sceneId', 'note', 'createdAt'
                          ]) &&
                          isValidReceivedAura(incoming());
 
@@ -229,8 +243,9 @@ service cloud.firestore {
                          'frequencyHz', 'binauralOffsetHz', 'orbitSpeed', 'intensity',
                          'ringCount', 'azimuthDeg', 'distanceMeters', 'locationLabel',
                          'asmrTexture', 'asmrLevel', 'asmrCloseness', 'bodyPosture',
-                         'bodyZone', 'hapticsEnabled', 'portalCode', 'remixedFromId',
-                         'resonanceCount', 'createdAt', 'updatedAt'
+                         'bodyZone', 'hapticsEnabled', 'sceneId', 'sceneLevel',
+                         'sceneOpenness', 'sceneDensity', 'sceneAzimuthDeg', 'portalHint',
+                         'portalCode', 'remixedFromId', 'resonanceCount', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidAuraWave(incoming());
 
@@ -249,7 +264,8 @@ service cloud.firestore {
                             'orbitSpeed', 'intensity', 'ringCount', 'azimuthDeg',
                             'distanceMeters', 'locationLabel', 'asmrTexture', 'asmrLevel',
                             'asmrCloseness', 'bodyPosture', 'bodyZone', 'hapticsEnabled',
-                            'portalCode', 'updatedAt'
+                            'sceneId', 'sceneLevel', 'sceneOpenness', 'sceneDensity',
+                            'sceneAzimuthDeg', 'portalHint', 'portalCode', 'updatedAt'
                           ])) ||
                          // Tier 2: Any signed-in member toggles resonance (+1 / -1)
                          (existing().visibility == 'PUBLIC' &&

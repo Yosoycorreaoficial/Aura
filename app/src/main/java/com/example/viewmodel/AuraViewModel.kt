@@ -8,6 +8,7 @@ import com.example.audio.SpatialAuraAudioEngine
 import com.example.audio.SpatialHapticsController
 import com.example.audio.SpatialOrientationTracker
 import com.example.data.AuraRepository
+import com.example.model.AsmrTexture
 import com.example.model.AuraDemoPresets
 import com.example.model.AuraDraft
 import com.example.model.AuraPalette
@@ -19,6 +20,7 @@ import com.example.model.SavedAura
 import com.example.model.SpatialMode
 import com.example.model.UiState
 import com.example.model.UserProfile
+import com.example.model.WorldScene
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,6 +35,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
 class AuraViewModel(
     private val repository: AuraRepository,
@@ -141,12 +146,14 @@ class AuraViewModel(
 
     val isAudioPlaying: StateFlow<Boolean> = audioEngine.isPlaying
     val liveAzimuthDeg: StateFlow<Float> = audioEngine.liveAzimuthDeg
+    val liveSceneAzimuthDeg: StateFlow<Float> = audioEngine.liveSceneAzimuthDeg
     val liveElevation: StateFlow<Float> = audioEngine.liveElevation
     val liveAmplitude: StateFlow<Float> = audioEngine.liveAmplitude
     val deviceHeadingDeg: StateFlow<Float> = orientationTracker.headingDeg
     val devicePitchDeg: StateFlow<Float> = orientationTracker.pitchDeg
     val motionEnergy: StateFlow<Float> = orientationTracker.motionEnergy
     val isNearField: StateFlow<Boolean> = orientationTracker.isNearField
+    val ambientLightLux: StateFlow<Float> = orientationTracker.ambientLightLux
     val suggestedPosture: StateFlow<BodyPosture> = orientationTracker.suggestedPosture
 
     private val _feedback = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -154,6 +161,9 @@ class AuraViewModel(
 
     val isSensorAvailable: Boolean
         get() = orientationTracker.isSensorAvailable
+
+    val hasLightSensor: Boolean
+        get() = orientationTracker.hasLightSensor
 
     init {
         viewModelScope.launch { repository.ensureUserProfile() }
@@ -171,6 +181,9 @@ class AuraViewModel(
         }
         viewModelScope.launch {
             orientationTracker.isNearField.collect { if (_isSensorEnabled.value) pushActiveAudioParams() }
+        }
+        viewModelScope.launch {
+            orientationTracker.ambientLightNorm.collect { if (_draft.value.adaptToAmbientLight) pushActiveAudioParams() }
         }
         viewModelScope.launch {
             var lastSeen = 0
@@ -199,6 +212,45 @@ class AuraViewModel(
         }
     }
 
+    fun selectSceneInStudio(scene: WorldScene) {
+        updateDraft { it.withScene(scene) }
+    }
+
+    fun exploreRandomFlow() {
+        val scene = WorldScene.playablePlaces[Random.nextInt(WorldScene.playablePlaces.size)]
+        val textures = AsmrTexture.entries.filter { it != AsmrTexture.NONE }
+        val asmr = textures[Random.nextInt(textures.size)]
+        val zone = BodyZone.entries[Random.nextInt(BodyZone.entries.size)]
+        val az = Random.nextInt(0, 360).toFloat()
+        val rad = Math.toRadians(az.toDouble())
+        updateDraft { current ->
+            current.withScene(scene).copy(
+                asmrTexture = asmr,
+                asmrLevel = (0.35f + Random.nextFloat() * 0.45f),
+                sceneOpenness = (0.25f + Random.nextFloat() * 0.70f),
+                sceneDensity = (0.25f + Random.nextFloat() * 0.70f),
+                sceneAzimuthDeg = az,
+                sceneAnchorX = (0.5f + sin(rad).toFloat() * 0.28f).coerceIn(0.18f, 0.82f),
+                sceneAnchorY = (0.45f - cos(rad).toFloat() * 0.22f).coerceIn(0.20f, 0.72f),
+                bodyZone = zone,
+                anchorY = zone.anchorYNorm,
+                spatialMode = SpatialMode.entries[Random.nextInt(SpatialMode.entries.size)]
+            )
+        }
+        _feedback.tryEmit("Flujo exploratorio: ${scene.shortLabel} + ${asmr.shortLabel}")
+    }
+
+    fun calibrateFrontHere() {
+        if (!orientationTracker.isSensorAvailable) {
+            _feedback.tryEmit("Tu dispositivo no incluye sensores de orientación.")
+            return
+        }
+        orientationTracker.calibrateFrontHere()
+        _isSensorEnabled.value = true
+        pushActiveAudioParams()
+        _feedback.tryEmit("Frente calibrado hacia donde miras ahora.")
+    }
+
     fun toggleStudioPreview() {
         if (_isStudioPreviewing.value && _activePlayerAura.value == null) {
             _isStudioPreviewing.value = false
@@ -223,16 +275,16 @@ class AuraViewModel(
     }
 
     fun openSavedAura(auraId: String) {
-        val demo = AuraDemoPresets.all.firstOrNull { it.id == auraId }
-        if (demo != null) {
-            openPlayer(demo)
+        val preset = AuraDemoPresets.allInteractivePresets.firstOrNull { it.id == auraId }
+        if (preset != null) {
+            openPlayer(preset)
             return
         }
         viewModelScope.launch {
             repository.getAuraById(auraId)
                 .onSuccess { aura ->
                     if (aura != null) openPlayer(aura)
-                    else _feedback.emit("Esta onda de aura ya no está disponible.")
+                    else _feedback.emit("Esta atmósfera ya no está disponible.")
                 }
                 .onFailure { _feedback.emit("No pudimos abrir el aura seleccionada.") }
         }
@@ -259,14 +311,14 @@ class AuraViewModel(
         val clean = rawValue.trim().uppercase()
         if (clean.isBlank()) return
 
-        // Support demo QR codes right away too
-        val demoMatch = AuraDemoPresets.all.firstOrNull {
-            clean.contains(it.portalCode.orEmpty())
+        val presetMatch = AuraDemoPresets.allInteractivePresets.firstOrNull {
+            val code = it.portalCode.orEmpty()
+            code.isNotBlank() && clean.contains(code)
         }
-        if (demoMatch != null) {
+        if (presetMatch != null) {
             _isScannerOpen.value = false
-            openPlayer(demoMatch)
-            _feedback.tryEmit("Demo cargada: ${demoMatch.title}")
+            openPlayer(presetMatch)
+            _feedback.tryEmit("Escenario cargado: ${presetMatch.title}")
             return
         }
 
@@ -312,7 +364,11 @@ class AuraViewModel(
         bodyZone: BodyZone? = null,
         bodyPosture: BodyPosture? = null,
         asmrLevel: Float? = null,
-        hapticsEnabled: Boolean? = null
+        hapticsEnabled: Boolean? = null,
+        sceneLevel: Float? = null,
+        sceneOpenness: Float? = null,
+        sceneDensity: Float? = null,
+        sceneAzimuthDeg: Float? = null
     ) {
         val current = _activePlayerAura.value ?: return
         val updated = current.copy(
@@ -323,7 +379,11 @@ class AuraViewModel(
             bodyZone = (bodyZone ?: current.bodyZoneEnum()).name,
             bodyPosture = (bodyPosture ?: current.bodyPostureEnum()).name,
             asmrLevel = (asmrLevel ?: current.asmrLevel.toFloat()).toDouble().coerceIn(0.0, 1.0),
-            hapticsEnabled = hapticsEnabled ?: current.hapticsEnabled
+            hapticsEnabled = hapticsEnabled ?: current.hapticsEnabled,
+            sceneLevel = (sceneLevel ?: current.sceneLevel.toFloat()).toDouble().coerceIn(0.0, 1.0),
+            sceneOpenness = (sceneOpenness ?: current.sceneOpenness.toFloat()).toDouble().coerceIn(0.0, 1.0),
+            sceneDensity = (sceneDensity ?: current.sceneDensity.toFloat()).toDouble().coerceIn(0.0, 1.0),
+            sceneAzimuthDeg = ((sceneAzimuthDeg ?: current.sceneAzimuthDeg.toFloat()).toDouble() % 360.0 + 360.0) % 360.0
         )
         _activePlayerAura.value = updated
         if (audioEngine.isPlaying.value) {
@@ -345,7 +405,7 @@ class AuraViewModel(
     fun publishDraft(onPublished: () -> Unit) {
         val currentDraft = _draft.value
         if (currentDraft.title.trim().length < 2) {
-            _feedback.tryEmit("Pon un título de al menos 2 caracteres a tu aura.")
+            _feedback.tryEmit("Pon un título de al menos 2 caracteres a tu portal.")
             return
         }
         if (_isPublishing.value) return
@@ -354,7 +414,7 @@ class AuraViewModel(
             repository.publishAura(currentDraft)
                 .onSuccess { createdAura ->
                     _draft.update {
-                        it.copy(title = "", description = "", locationLabel = "", remixedFromId = null)
+                        it.copy(title = "", description = "", locationLabel = "", portalHint = "", remixedFromId = null)
                     }
                     _feedback.emit(
                         if (currentDraft.visibility.name == "PUBLIC") {
@@ -363,7 +423,6 @@ class AuraViewModel(
                             "Aura guardada en tu espacio privado"
                         }
                     )
-                    // Offer immediate QR card preview when published publicly
                     if (currentDraft.visibility.name == "PUBLIC") {
                         _qrDialogAura.value = createdAura
                     }
@@ -378,7 +437,7 @@ class AuraViewModel(
 
     fun toggleResonance(aura: AuraWave) {
         if (aura.ownerId == "demo") {
-            _feedback.tryEmit("Esta es una demo interactiva. Remézclala para publicarla.")
+            _feedback.tryEmit("Este es un escenario base. Remézclalo para publicarlo.")
             return
         }
         val currentlyResonated = resonatedIds.value.contains(aura.id)
@@ -401,7 +460,7 @@ class AuraViewModel(
     fun toggleSaved(aura: AuraWave, currentlySaved: Boolean) {
         if (aura.ownerId == "demo") {
             loadAuraIntoStudio(aura)
-            _feedback.tryEmit("Demo cargada en el estudio para personalizarla.")
+            _feedback.tryEmit("Escenario cargado en el Estudio para personalizarlo.")
             return
         }
         viewModelScope.launch {
@@ -435,10 +494,13 @@ class AuraViewModel(
     fun loadAuraIntoStudio(aura: AuraWave) {
         _activePlayerAura.value = null
         val zone = aura.bodyZoneEnum()
+        val scene = aura.sceneEnum()
+        val rad = Math.toRadians(aura.sceneAzimuthDeg)
         _draft.value = AuraDraft(
-            title = if (aura.ownerId == "demo") "" else "",
+            title = "",
             description = aura.description,
             locationLabel = aura.locationLabel.orEmpty(),
+            portalHint = aura.portalHint.orEmpty(),
             palette = aura.paletteEnum(),
             soundProfile = aura.soundProfileEnum(),
             spatialMode = aura.spatialModeEnum(),
@@ -452,11 +514,18 @@ class AuraViewModel(
             distanceMeters = aura.distanceMeters.toFloat(),
             anchorY = zone.anchorYNorm,
             asmrTexture = aura.asmrTextureEnum(),
-            asmrLevel = aura.asmrLevel.toFloat().let { if (it <= 0f) 0.55f else it },
+            asmrLevel = aura.asmrLevel.toFloat().let { if (it <= 0f) 0.50f else it },
             asmrCloseness = aura.asmrCloseness.toFloat().let { if (it <= 0f) 0.72f else it },
             bodyPosture = aura.bodyPostureEnum(),
             bodyZone = zone,
             hapticsEnabled = aura.hapticsEnabled,
+            scene = scene,
+            sceneLevel = aura.sceneLevel.toFloat(),
+            sceneOpenness = aura.sceneOpenness.toFloat(),
+            sceneDensity = aura.sceneDensity.toFloat(),
+            sceneAzimuthDeg = aura.sceneAzimuthDeg.toFloat(),
+            sceneAnchorX = (0.5f + sin(rad).toFloat() * 0.28f).coerceIn(0.18f, 0.82f),
+            sceneAnchorY = (0.45f - cos(rad).toFloat() * 0.22f).coerceIn(0.20f, 0.72f),
             remixedFromId = aura.id.takeIf { aura.ownerId != "demo" && it.isNotBlank() }
         )
         _isStudioPreviewing.value = true
@@ -498,7 +567,14 @@ class AuraViewModel(
             asmrCloseness = d.asmrCloseness,
             bodyPosture = d.bodyPosture,
             bodyZone = d.bodyZone,
-            hapticsEnabled = d.hapticsEnabled
+            hapticsEnabled = d.hapticsEnabled,
+            scene = d.scene,
+            sceneLevel = d.sceneLevel,
+            sceneOpenness = d.sceneOpenness,
+            sceneDensity = d.sceneDensity,
+            sceneAzimuthDeg = d.sceneAzimuthDeg,
+            adaptToAmbientLight = d.adaptToAmbientLight,
+            ambientLightNorm = orientationTracker.ambientLightNorm.value
         )
     }
 
@@ -522,7 +598,12 @@ class AuraViewModel(
             asmrCloseness = aura.asmrCloseness.toFloat(),
             bodyPosture = aura.bodyPostureEnum(),
             bodyZone = aura.bodyZoneEnum(),
-            hapticsEnabled = aura.hapticsEnabled
+            hapticsEnabled = aura.hapticsEnabled,
+            scene = aura.sceneEnum(),
+            sceneLevel = aura.sceneLevel.toFloat(),
+            sceneOpenness = aura.sceneOpenness.toFloat(),
+            sceneDensity = aura.sceneDensity.toFloat(),
+            sceneAzimuthDeg = aura.sceneAzimuthDeg.toFloat()
         )
     }
 

@@ -1,6 +1,6 @@
 {
-  "name": "Onda Aura",
-  "description": "Crea, sitúa y comparte ondas de aura inmersivas con audio espacial 8D en el espacio físico.",
+  "name": "Aura",
+  "description": "Explora atmósferas espaciales de lugares icónicos, diseña mezclas multicapa en el Estudio y compártelas mediante portales QR.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -30,13 +31,17 @@ import androidx.compose.ui.unit.dp
 import com.example.model.AuraPalette
 import com.example.model.SpatialMode
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Full-bleed organic undulating aura wave renderer with orbiting 8D spatial node,
- * volumetric glow core, compass azimuth ticks, and interactive touch-to-place anchor.
+ * Full-bleed dual-layer spatial radar & aura wave renderer:
+ * - Primary body/harmonic aura wave rings + orbiting 8D node
+ * - Optional secondary draggable World-Scene flow anchor (diamond node + dashed arc)
+ * - Front-calibrated compass ticks and touch-to-place interaction for both layers
  */
 @Composable
 fun AuraWaveCanvas(
@@ -54,7 +59,12 @@ fun AuraWaveCanvas(
     interactivePlacement: Boolean = false,
     showCompassGrid: Boolean = true,
     isNearField: Boolean = false,
-    onPlaceAnchor: ((normX: Float, normY: Float, azimuthDeg: Float) -> Unit)? = null
+    showSceneNode: Boolean = false,
+    sceneAnchorX: Float = 0.5f,
+    sceneAnchorY: Float = 0.28f,
+    liveSceneAzimuthDeg: Float = 0f,
+    onPlaceAnchor: ((normX: Float, normY: Float, azimuthDeg: Float) -> Unit)? = null,
+    onPlaceSceneAnchor: ((normX: Float, normY: Float, azimuthDeg: Float) -> Unit)? = null
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "aura_wave_phase")
     val wavePhase by infiniteTransition.animateFloat(
@@ -78,31 +88,46 @@ fun AuraWaveCanvas(
 
     var rippleProgress by remember { mutableFloatStateOf(0f) }
     var lastTouch by remember { mutableStateOf<Offset?>(null) }
+    var draggingScene by remember { mutableStateOf(false) }
 
-    val placementModifier = if (interactivePlacement && onPlaceAnchor != null) {
+    val placementModifier = if (interactivePlacement && (onPlaceAnchor != null || onPlaceSceneAnchor != null)) {
         Modifier
-            .pointerInput(Unit) {
+            .pointerInput(showSceneNode, sceneAnchorX, sceneAnchorY, onPlaceAnchor, onPlaceSceneAnchor) {
                 detectTapGestures { pos ->
                     lastTouch = pos
                     rippleProgress = 1f
                     val nx = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
                     val ny = (pos.y / size.height.coerceAtLeast(1)).coerceIn(0.18f, 0.78f)
-                    val dx = nx - 0.5f
-                    val dy = 0.5f - ny
-                    val az = ((Math.toDegrees(kotlin.math.atan2(dx.toDouble(), dy.toDouble())) + 360.0) % 360.0).toFloat()
-                    onPlaceAnchor(nx, ny, az)
+                    val az = pointToAzimuth(nx, ny)
+                    val distToScene = hypot(nx - sceneAnchorX, ny - sceneAnchorY)
+                    if (showSceneNode && onPlaceSceneAnchor != null && distToScene < 0.12f) {
+                        onPlaceSceneAnchor(nx, ny, az)
+                    } else {
+                        onPlaceAnchor?.invoke(nx, ny, az)
+                    }
                 }
             }
-            .pointerInput(Unit) {
-                detectDragGestures { change, _ ->
+            .pointerInput(showSceneNode, sceneAnchorX, sceneAnchorY, onPlaceAnchor, onPlaceSceneAnchor) {
+                detectDragGestures(
+                    onDragStart = { start ->
+                        val nx = (start.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        val ny = (start.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        val distToScene = hypot(nx - sceneAnchorX, ny - sceneAnchorY)
+                        draggingScene = showSceneNode && onPlaceSceneAnchor != null && distToScene < 0.14f
+                    },
+                    onDragEnd = { draggingScene = false },
+                    onDragCancel = { draggingScene = false }
+                ) { change, _ ->
                     change.consume()
                     val pos = change.position
                     val nx = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
                     val ny = (pos.y / size.height.coerceAtLeast(1)).coerceIn(0.18f, 0.78f)
-                    val dx = nx - 0.5f
-                    val dy = 0.5f - ny
-                    val az = ((Math.toDegrees(kotlin.math.atan2(dx.toDouble(), dy.toDouble())) + 360.0) % 360.0).toFloat()
-                    onPlaceAnchor(nx, ny, az)
+                    val az = pointToAzimuth(nx, ny)
+                    if (draggingScene && onPlaceSceneAnchor != null) {
+                        onPlaceSceneAnchor(nx, ny, az)
+                    } else {
+                        onPlaceAnchor?.invoke(nx, ny, az)
+                    }
                 }
             }
     } else {
@@ -111,6 +136,7 @@ fun AuraWaveCanvas(
 
     Canvas(modifier = modifier.fillMaxSize().then(placementModifier)) {
         val center = Offset(size.width * anchorX, size.height * anchorY)
+        val stageCenter = Offset(size.width * 0.5f, size.height * 0.45f)
         val minDim = min(size.width, size.height)
         val distanceScale = (1.16f - (distanceMeters - 0.5f) * 0.045f).coerceIn(0.62f, 1.16f)
         val nearBoost = if (isNearField) 1.14f else 1.0f
@@ -119,7 +145,7 @@ fun AuraWaveCanvas(
         val baseRadius = minDim * 0.36f * distanceScale * ampBoost * breath * nearBoost
 
         if (showCompassGrid) {
-            drawSpatialCompassGrid(center, baseRadius * 1.15f, palette.primaryColor)
+            drawSpatialCompassGrid(stageCenter, minDim * 0.37f, palette.primaryColor)
         }
 
         // Volumetric soft aura glow
@@ -162,14 +188,12 @@ fun AuraWaveCanvas(
                 secondaryPhase = pulsePhase + i * 0.45f
             )
 
-            // Outer soft halo stroke
             drawPath(
                 path = path,
                 color = ringColor.copy(alpha = alpha * 0.34f),
                 style = Stroke(width = strokeWidth * 3.4f, cap = StrokeCap.Round),
                 blendMode = BlendMode.Plus
             )
-            // Crisp inner luminous ring
             drawPath(
                 path = path,
                 color = ringColor.copy(alpha = alpha),
@@ -200,7 +224,7 @@ fun AuraWaveCanvas(
             center = center
         )
 
-        // Orbiting 8D / V8 spatial sound source indicator
+        // Orbiting 8D spatial sound source indicator
         val orbitRadius = baseRadius * 0.96f
         val azAngle = if (isPlaying) {
             Math.toRadians((liveAzimuthDeg - 90f).toDouble())
@@ -208,7 +232,6 @@ fun AuraWaveCanvas(
             Math.toRadians((Math.toDegrees(wavePhase.toDouble()) - 90.0))
         }
 
-        // Trailing luminous arc behind the orbiting sound orb
         val trailSteps = 14
         for (s in trailSteps downTo 1) {
             val trailAngle = azAngle - s * 0.07 * (if (spatialMode == SpatialMode.PENDULUM) 0.5 else 1.0)
@@ -229,11 +252,7 @@ fun AuraWaveCanvas(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.White,
-                    palette.primaryColor,
-                    Color.Transparent
-                ),
+                colors = listOf(Color.White, palette.primaryColor, Color.Transparent),
                 center = orbPos,
                 radius = 18.dp.toPx()
             ),
@@ -245,6 +264,55 @@ fun AuraWaveCanvas(
             radius = 4.5.dp.toPx(),
             center = orbPos
         )
+
+        // Secondary draggable World-Scene spatial node
+        if (showSceneNode) {
+            val scenePos = if (isPlaying && !interactivePlacement) {
+                val scRad = Math.toRadians((liveSceneAzimuthDeg - 90f).toDouble())
+                Offset(
+                    x = stageCenter.x + (cos(scRad) * minDim * 0.31f).toFloat(),
+                    y = stageCenter.y + (sin(scRad) * minDim * 0.25f).toFloat()
+                )
+            } else {
+                Offset(size.width * sceneAnchorX, size.height * sceneAnchorY)
+            }
+
+            // Dashed flow tether connecting listener center to world-scene anchor
+            drawLine(
+                color = palette.secondaryColor.copy(alpha = 0.55f),
+                start = stageCenter,
+                end = scenePos,
+                strokeWidth = 1.6.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), phase = -pulsePhase * 6f)
+            )
+
+            // Outer pulsing halo around scene anchor
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        palette.secondaryColor.copy(alpha = 0.52f),
+                        palette.secondaryColor.copy(alpha = 0.14f),
+                        Color.Transparent
+                    ),
+                    center = scenePos,
+                    radius = (26f + 4f * sin(pulsePhase)).dp.toPx()
+                ),
+                radius = (26f + 4f * sin(pulsePhase)).dp.toPx(),
+                center = scenePos
+            )
+
+            // Crisp diamond marker distinguishing the world-scene flow node from the body orb
+            val dSize = 9.dp.toPx()
+            val diamond = Path().apply {
+                moveTo(scenePos.x, scenePos.y - dSize)
+                lineTo(scenePos.x + dSize, scenePos.y)
+                lineTo(scenePos.x, scenePos.y + dSize)
+                lineTo(scenePos.x - dSize, scenePos.y)
+                close()
+            }
+            drawPath(path = diamond, color = palette.secondaryColor)
+            drawPath(path = diamond, color = Color.White, style = Stroke(width = 1.8.dp.toPx()))
+        }
 
         // Subtle tap-placement ripple hint
         lastTouch?.let { touchPos ->
@@ -258,6 +326,12 @@ fun AuraWaveCanvas(
             }
         }
     }
+}
+
+private fun pointToAzimuth(nx: Float, ny: Float): Float {
+    val dx = nx - 0.5f
+    val dy = 0.45f - ny
+    return ((Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())) + 360.0) % 360.0).toFloat()
 }
 
 /**
@@ -331,7 +405,7 @@ private fun DrawScope.drawSpatialCompassGrid(
     radius: Float,
     accent: Color
 ) {
-    val gridColor = accent.copy(alpha = 0.10f)
+    val gridColor = accent.copy(alpha = 0.12f)
     drawCircle(
         color = gridColor,
         radius = radius,
@@ -339,16 +413,16 @@ private fun DrawScope.drawSpatialCompassGrid(
         style = Stroke(width = 1.dp.toPx())
     )
     drawCircle(
-        color = gridColor.copy(alpha = 0.06f),
+        color = gridColor.copy(alpha = 0.07f),
         radius = radius * 0.62f,
         center = center,
         style = Stroke(width = 1.dp.toPx())
     )
-    // 12 compass tick marks
+    // Cardinal tick marks with highlighted Front (0°) chevron
     for (i in 0 until 12) {
-        val deg = i * 30.0
+        val deg = i * 30.0 - 90.0
         val rad = Math.toRadians(deg)
-        val inner = if (i % 3 == 0) radius * 0.92f else radius * 0.96f
+        val inner = if (i % 3 == 0) radius * 0.90f else radius * 0.96f
         val start = Offset(
             center.x + (cos(rad) * inner).toFloat(),
             center.y + (sin(rad) * inner).toFloat()
@@ -358,13 +432,23 @@ private fun DrawScope.drawSpatialCompassGrid(
             center.y + (sin(rad) * (radius * 1.03f)).toFloat()
         )
         drawLine(
-            color = accent.copy(alpha = if (i % 3 == 0) 0.28f else 0.12f),
+            color = accent.copy(alpha = when {
+                i == 0 -> 0.72f
+                i % 3 == 0 -> 0.30f
+                else -> 0.12f
+            }),
             start = start,
             end = end,
-            strokeWidth = if (i % 3 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
+            strokeWidth = if (i == 0) 2.5.dp.toPx() else if (i % 3 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
             cap = StrokeCap.Round
         )
     }
+    // Small front (0°) indicator dot at top of compass ring
+    drawCircle(
+        color = accent.copy(alpha = 0.85f),
+        radius = 3.dp.toPx(),
+        center = Offset(center.x, center.y - radius * 1.08f)
+    )
 }
 
 private fun buildOrganicRingPath(

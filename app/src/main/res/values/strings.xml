@@ -1,52 +1,58 @@
 <resources>
-    <string name="app_name">Onda Aura</string>
+    <string name="app_name">Aura</string>
     <string name="nav_community">Comunidad</string>
     <string name="nav_studio">Estudio</string>
     <string name="nav_profile">Perfil</string>
 
-    <string name="auth_tagline">Ondas de aura y audio espacial 8D en tu espacio físico</string>
-    <string name="auth_subtitle">Crea experiencias sensoriales flotantes, escúchalas en 360° con auriculares y compártelas con la comunidad.</string>
+    <string name="auth_tagline">Escenarios sonoros y atmósferas espaciales en tu entorno físico</string>
+    <string name="auth_subtitle">Inicia sesión con Google para explorar lugares, diseñar mezclas en el Estudio e intercambiar portales QR.</string>
     <string name="auth_google_button">Continuar con Google</string>
-    <string name="auth_disclaimer">Tu cuenta solo se usa para guardar y compartir tus creaciones en la nube.</string>
+    <string name="auth_disclaimer">Tu cuenta guarda tus creaciones, favoritos y portales QR recibidos.</string>
 
-    <string name="community_title">Comunidad</string>
-    <string name="community_subtitle">Auras espaciales compartidas</string>
+    <string name="community_title">Aura</string>
+    <string name="community_subtitle">Escenarios, dinámicas y flujos espaciales</string>
+    <string name="community_scenes_title">Escenarios del mundo</string>
+    <string name="community_scenes_subtitle">Atmósferas procedurales inspiradas en lugares reales · edítalas en el Estudio</string>
+    <string name="community_demos_title">Más atmósferas ASMR</string>
+    <string name="community_demos_subtitle">Orgánicas y cristalinas · listas para probar o remezclar</string>
     <string name="community_empty_title">El espacio espera la primera aura</string>
-    <string name="community_empty_body">Aún no hay ondas públicas compartidas. Entra al estudio, diseña tu frecuencia 8D y publícala para que otros puedan situarla en su entorno.</string>
+    <string name="community_empty_body">Aún no hay atmósferas públicas compartidas. Entra al Estudio, parte de un lugar o diseña tu mezcla espacial y compártela con un QR.</string>
     <string name="community_create_first">Crear mi primera aura</string>
     <string name="community_retry">Reintentar</string>
+    <string name="community_scan_qr">Escanear portal QR</string>
 
-    <string name="studio_title">Estudio espacial</string>
+    <string name="studio_title">Estudio</string>
     <string name="studio_camera_on">Cámara AR</string>
     <string name="studio_camera_off">Fondo</string>
     <string name="studio_sensor_on">Sensor activo</string>
     <string name="studio_sensor_off">Fijo</string>
-    <string name="studio_touch_hint">Toca o arrastra para situar el aura</string>
-    <string name="studio_publish_button">Publicar en comunidad</string>
+    <string name="studio_touch_hint">Arrastra los nodos: capa de lugar y capa corporal</string>
+    <string name="studio_calibrate_front">Fijar frente aquí</string>
+    <string name="studio_explore_random">Explorar flujo</string>
+    <string name="studio_ambient_light_title">Adaptar a luz ambiental</string>
+    <string name="studio_ambient_light_body">Suaviza brillo e intensidad en espacios oscuros</string>
+    <string name="studio_publish_button">Publicar portal QR</string>
     <string name="studio_save_private">Guardar privada</string>
+    <string name="studio_publish_qr_hint">Al publicar como pública se genera un portal QR compartible o imprimible con la mezcla completa del lugar.</string>
+    <string name="studio_remix_badge">Remezcla lista para personalizar en el Estudio</string>
 
     <string name="profile_title">Mi espacio</string>
     <string name="profile_sign_out">Cerrar sesión</string>
     <string name="profile_tab_mine">Mis auras</string>
     <string name="profile_tab_saved">Guardadas</string>
-    <string name="profile_empty_mine">Todavía no has creado ninguna aura. Usa el estudio para dar forma a tu primera onda 8D.</string>
-    <string name="profile_empty_saved">Guarda las ondas que más te inspiren en la comunidad para abrirlas aquí al instante.</string>
+    <string name="profile_tab_received">Recibidas</string>
+    <string name="profile_empty_mine">Todavía no has creado ninguna aura. Usa el Estudio para moldear un escenario o mezcla espacial.</string>
+    <string name="profile_empty_saved">Guarda las atmósferas que más te inspiren para abrirlas aquí al instante.</string>
+    <string name="profile_empty_received">Escanea un portal QR físico o compartido para recibir escenarios aquí.</string>
 
-    <string name="player_headphones_tip">Usa auriculares para percibir el audio espacial 8D</string>
-    <string name="share_chooser_title">Compartir onda de aura</string>
-    <string name="camera_permission_denied">Activa el permiso de cámara si deseas proyectar ondas sobre tu espacio real.</string>
+    <string name="player_headphones_tip">Usa auriculares · síntesis estéreo aproximada (no HRTF real)</string>
+    <string name="player_near_field_whisper">Susurro íntimo</string>
+    <string name="share_chooser_title">Compartir portal de Aura</string>
+    <string name="camera_permission_denied">Activa el permiso de cámara si deseas proyectar el radar sobre tu espacio real.</string>
     <string name="error_generic">No pudimos completar la acción. Inténtalo de nuevo.</string>
     <string name="delete_confirm_title">¿Eliminar aura?</string>
     <string name="delete_confirm_body">Esta acción quitará la experiencia de tu cuenta y de la comunidad.</string>
     <string name="action_delete">Eliminar</string>
     <string name="action_cancel">Cancelar</string>
-
-    <string name="community_demos_title">Demos ASMR hipersensoriales</string>
-    <string name="community_demos_subtitle">Orgánicas y cristalinas · listas para probar o remezclar</string>
-    <string name="community_scan_qr">Escanear portal QR</string>
-    <string name="profile_tab_received">Recibidas</string>
-    <string name="profile_empty_received">Escanea un portal QR físico o compartido por alguien para recibir ondas aquí.</string>
-    <string name="studio_publish_qr_hint">Al publicar como pública se genera al instante un portal QR compartible o imprimible.</string>
-    <string name="studio_remix_badge">Remezcla / respuesta A→B lista para personalizar</string>
-    <string name="player_near_field_whisper">Susurro íntimo</string>
+    <string name="action_understood">Entendido</string>
 </resources>

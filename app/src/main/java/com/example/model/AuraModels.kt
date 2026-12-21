@@ -36,7 +36,7 @@ enum class AuraPalette(
     ),
     SOLARIS(
         displayName = "Solaris",
-        vibeLabel = "Foco",
+        vibeLabel = "Pulso",
         primaryColor = AuraAmber,
         secondaryColor = AuraCoral,
         glowColor = Color(0xFF7B3E19),
@@ -45,7 +45,7 @@ enum class AuraPalette(
     ),
     BOSQUE(
         displayName = "Bosque",
-        vibeLabel = "Bosque",
+        vibeLabel = "Natural",
         primaryColor = AuraEmerald,
         secondaryColor = AuraCyan,
         glowColor = Color(0xFF114B3F),
@@ -54,7 +54,7 @@ enum class AuraPalette(
     ),
     AURORA(
         displayName = "Aurora",
-        vibeLabel = "Sueño",
+        vibeLabel = "Nocturna",
         primaryColor = AuraMagenta,
         secondaryColor = AuraViolet,
         glowColor = Color(0xFF4D1E5B),
@@ -63,7 +63,7 @@ enum class AuraPalette(
     ),
     PULSO(
         displayName = "Pulso",
-        vibeLabel = "Pulso",
+        vibeLabel = "Grave",
         primaryColor = AuraViolet,
         secondaryColor = AuraMagenta,
         glowColor = Color(0xFF2B1C5C),
@@ -74,6 +74,145 @@ enum class AuraPalette(
     companion object {
         fun fromRaw(raw: String?): AuraPalette =
             entries.firstOrNull { it.name == raw } ?: NEBULA
+    }
+}
+
+/**
+ * Iconic place-based acoustic environments ("gemelos sonoros" procedurales) modeled as
+ * interwoven dynamics and spatial flows: openness, density, cadence, and directionality.
+ */
+enum class WorldScene(
+    val displayName: String,
+    val shortLabel: String,
+    val cityLabel: String,
+    val flowSummary: String,
+    @DrawableRes val coverArtRes: Int?,
+    val defaultPalette: AuraPalette,
+    val defaultFrequencyHz: Int,
+    val defaultBinauralOffsetHz: Float,
+    val defaultOrbitSpeed: Float,
+    val defaultDistanceMeters: Float,
+    val defaultOpenness: Float,
+    val defaultDensity: Float,
+    val defaultSceneLevel: Float,
+    val defaultSceneAzimuthDeg: Float,
+    val defaultAsmr: AsmrTexture,
+    val defaultPosture: BodyPosture,
+    val defaultZone: BodyZone,
+    val defaultSpatialMode: SpatialMode,
+    val defaultPortalHint: String
+) {
+    NONE(
+        displayName = "Lienzo libre",
+        shortLabel = "Libre",
+        cityLabel = "Espacio propio",
+        flowSummary = "Sin capa de escenario base",
+        coverArtRes = null,
+        defaultPalette = AuraPalette.NEBULA,
+        defaultFrequencyHz = 432,
+        defaultBinauralOffsetHz = 6.0f,
+        defaultOrbitSpeed = 0.55f,
+        defaultDistanceMeters = 2.0f,
+        defaultOpenness = 0.55f,
+        defaultDensity = 0.45f,
+        defaultSceneLevel = 0.0f,
+        defaultSceneAzimuthDeg = 0f,
+        defaultAsmr = AsmrTexture.BREATH_WIND,
+        defaultPosture = BodyPosture.RECLINING,
+        defaultZone = BodyZone.HANDS,
+        defaultSpatialMode = SpatialMode.ORBIT_8D,
+        defaultPortalHint = "Usa auriculares y toca el radar para situar las capas."
+    ),
+    TOKYO_CROSSING(
+        displayName = "Calles de Tokio",
+        shortLabel = "Tokio",
+        cityLabel = "Shibuya · Noche",
+        flowSummary = "Tránsito fluido, lluvia fina y destellos de cruce peatonal",
+        coverArtRes = R.drawable.img_scene_tokyo_1797822300823,
+        defaultPalette = AuraPalette.AURORA,
+        defaultFrequencyHz = 528,
+        defaultBinauralOffsetHz = 10.0f,
+        defaultOrbitSpeed = 0.85f,
+        defaultDistanceMeters = 1.6f,
+        defaultOpenness = 0.42f,
+        defaultDensity = 0.86f,
+        defaultSceneLevel = 0.78f,
+        defaultSceneAzimuthDeg = 20f,
+        defaultAsmr = AsmrTexture.CLOSE_RAIN,
+        defaultPosture = BodyPosture.WALKING,
+        defaultZone = BodyZone.BODY_SWEEP,
+        defaultSpatialMode = SpatialMode.ORBIT_8D,
+        defaultPortalHint = "Caminando o frente a una ventana nocturna · usa auriculares."
+    ),
+    WALL_STREET(
+        displayName = "Wall Street",
+        shortLabel = "Wall St",
+        cityLabel = "Manhattan · Hora pico",
+        flowSummary = "Cañón urbano denso, pulso grave y oleadas de actividad",
+        coverArtRes = R.drawable.img_scene_wallstreet_1797822301565,
+        defaultPalette = AuraPalette.SOLARIS,
+        defaultFrequencyHz = 174,
+        defaultBinauralOffsetHz = 14.0f,
+        defaultOrbitSpeed = 1.05f,
+        defaultDistanceMeters = 1.4f,
+        defaultOpenness = 0.22f,
+        defaultDensity = 0.90f,
+        defaultSceneLevel = 0.82f,
+        defaultSceneAzimuthDeg = 335f,
+        defaultAsmr = AsmrTexture.QUARTZ_SPARKS,
+        defaultPosture = BodyPosture.WALKING,
+        defaultZone = BodyZone.FEET,
+        defaultSpatialMode = SpatialMode.PENDULUM,
+        defaultPortalHint = "Pruébala de pie o caminando en una avenida concurrida."
+    ),
+    STATUE_LIBERTY(
+        displayName = "Estatua de la Libertad",
+        shortLabel = "Libertad",
+        cityLabel = "Bahía de NY · Atardecer",
+        flowSummary = "Horizonte abierto, brisa marina y oleaje suave en la bahía",
+        coverArtRes = R.drawable.img_scene_liberty_1797822301804,
+        defaultPalette = AuraPalette.NEBULA,
+        defaultFrequencyHz = 432,
+        defaultBinauralOffsetHz = 5.0f,
+        defaultOrbitSpeed = 0.36f,
+        defaultDistanceMeters = 4.2f,
+        defaultOpenness = 0.92f,
+        defaultDensity = 0.38f,
+        defaultSceneLevel = 0.76f,
+        defaultSceneAzimuthDeg = 0f,
+        defaultAsmr = AsmrTexture.BREATH_WIND,
+        defaultPosture = BodyPosture.RECLINING,
+        defaultZone = BodyZone.CROWN,
+        defaultSpatialMode = SpatialMode.PENDULUM,
+        defaultPortalHint = "Mira hacia un horizonte abierto o ventana al atardecer."
+    ),
+    TEOTIHUACAN(
+        displayName = "Teotihuacán",
+        shortLabel = "Teotihuacán",
+        cityLabel = "Calzada de los Muertos · Ocaso",
+        flowSummary = "Viento seco entre piedra abierta y pulso grave espaciado",
+        coverArtRes = R.drawable.img_scene_teotihuacan_1797822302422,
+        defaultPalette = AuraPalette.PULSO,
+        defaultFrequencyHz = 396,
+        defaultBinauralOffsetHz = 3.5f,
+        defaultOrbitSpeed = 0.24f,
+        defaultDistanceMeters = 5.8f,
+        defaultOpenness = 0.96f,
+        defaultDensity = 0.28f,
+        defaultSceneLevel = 0.80f,
+        defaultSceneAzimuthDeg = 180f,
+        defaultAsmr = AsmrTexture.SINGING_BOWL,
+        defaultPosture = BodyPosture.LYING_DOWN,
+        defaultZone = BodyZone.BODY_SWEEP,
+        defaultSpatialMode = SpatialMode.ORBIT_8D,
+        defaultPortalHint = "Ideal acostado o en un espacio despejado mirando al frente."
+    );
+
+    companion object {
+        val playablePlaces: List<WorldScene> = entries.filter { it != NONE }
+
+        fun fromRaw(raw: String?): WorldScene =
+            entries.firstOrNull { it.name == raw } ?: NONE
     }
 }
 
@@ -89,7 +228,7 @@ enum class AsmrTexture(
     val family: AsmrFamily,
     val description: String
 ) {
-    NONE("Sin ASMR", "Pura", AsmrFamily.NONE, "Solo onda armónica 8D"),
+    NONE("Sin ASMR", "Pura", AsmrFamily.NONE, "Solo onda armónica y escenario"),
     SAND_BRUSH("Arena suave", "Arena", AsmrFamily.ORGANIC, "Roce rítmico y cálido cerca de las palmas"),
     CLOSE_RAIN("Lluvia cercana", "Lluvia", AsmrFamily.ORGANIC, "Cortina fina y gotas suaves al oído"),
     BREATH_WIND("Brisa / aire", "Brisa", AsmrFamily.ORGANIC, "Inhalación lenta y aire envolvente"),
@@ -200,6 +339,12 @@ data class AuraWave(
     val bodyPosture: String = BodyPosture.RECLINING.name,
     val bodyZone: String = BodyZone.CROWN.name,
     val hapticsEnabled: Boolean = false,
+    val sceneId: String? = null,
+    val sceneLevel: Double = 0.0,
+    val sceneOpenness: Double = 0.55,
+    val sceneDensity: Double = 0.55,
+    val sceneAzimuthDeg: Double = 0.0,
+    val portalHint: String? = null,
     val portalCode: String? = null,
     val remixedFromId: String? = null,
     val resonanceCount: Long = 0L,
@@ -213,6 +358,10 @@ data class AuraWave(
     fun asmrTextureEnum(): AsmrTexture = AsmrTexture.fromRaw(asmrTexture)
     fun bodyPostureEnum(): BodyPosture = BodyPosture.fromRaw(bodyPosture)
     fun bodyZoneEnum(): BodyZone = BodyZone.fromRaw(bodyZone)
+    fun sceneEnum(): WorldScene = WorldScene.fromRaw(sceneId)
+
+    @DrawableRes
+    fun resolvedCoverArtRes(): Int = sceneEnum().coverArtRes ?: paletteEnum().coverArtRes
 }
 
 @Keep
@@ -244,6 +393,7 @@ data class ReceivedAura(
     val asmrTexture: String? = null,
     val bodyPosture: String? = null,
     val bodyZone: String? = null,
+    val sceneId: String? = null,
     val note: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null
 ) {
@@ -251,6 +401,7 @@ data class ReceivedAura(
     fun asmrTextureEnum(): AsmrTexture = AsmrTexture.fromRaw(asmrTexture)
     fun bodyPostureEnum(): BodyPosture = BodyPosture.fromRaw(bodyPosture)
     fun bodyZoneEnum(): BodyZone = BodyZone.fromRaw(bodyZone)
+    fun sceneEnum(): WorldScene = WorldScene.fromRaw(sceneId)
 }
 
 @Keep
@@ -265,6 +416,7 @@ data class AuraDraft(
     val title: String = "",
     val description: String = "",
     val locationLabel: String = "",
+    val portalHint: String = "",
     val palette: AuraPalette = AuraPalette.NEBULA,
     val soundProfile: AuraPalette = AuraPalette.NEBULA,
     val spatialMode: SpatialMode = SpatialMode.ORBIT_8D,
@@ -278,14 +430,53 @@ data class AuraDraft(
     val distanceMeters: Float = 2.0f,
     val anchorX: Float = 0.5f,
     val anchorY: Float = 0.44f,
-    val asmrTexture: AsmrTexture = AsmrTexture.SAND_BRUSH,
-    val asmrLevel: Float = 0.58f,
+    val asmrTexture: AsmrTexture = AsmrTexture.BREATH_WIND,
+    val asmrLevel: Float = 0.52f,
     val asmrCloseness: Float = 0.72f,
     val bodyPosture: BodyPosture = BodyPosture.RECLINING,
     val bodyZone: BodyZone = BodyZone.HANDS,
     val hapticsEnabled: Boolean = true,
+    val scene: WorldScene = WorldScene.NONE,
+    val sceneLevel: Float = 0.0f,
+    val sceneOpenness: Float = 0.55f,
+    val sceneDensity: Float = 0.55f,
+    val sceneAzimuthDeg: Float = 0f,
+    val sceneAnchorX: Float = 0.5f,
+    val sceneAnchorY: Float = 0.30f,
+    val adaptToAmbientLight: Boolean = false,
     val remixedFromId: String? = null
-)
+) {
+    fun withScene(next: WorldScene): AuraDraft {
+        if (next == WorldScene.NONE) {
+            return copy(scene = WorldScene.NONE, sceneLevel = 0f)
+        }
+        val rad = Math.toRadians(next.defaultSceneAzimuthDeg.toDouble())
+        val sx = (0.5f + kotlin.math.sin(rad).toFloat() * 0.28f).coerceIn(0.18f, 0.82f)
+        val sy = (0.45f - kotlin.math.cos(rad).toFloat() * 0.22f).coerceIn(0.20f, 0.72f)
+        return copy(
+            scene = next,
+            sceneLevel = next.defaultSceneLevel,
+            sceneOpenness = next.defaultOpenness,
+            sceneDensity = next.defaultDensity,
+            sceneAzimuthDeg = next.defaultSceneAzimuthDeg,
+            sceneAnchorX = sx,
+            sceneAnchorY = sy,
+            palette = next.defaultPalette,
+            soundProfile = next.defaultPalette,
+            frequencyHz = next.defaultFrequencyHz,
+            binauralOffsetHz = next.defaultBinauralOffsetHz,
+            orbitSpeed = next.defaultOrbitSpeed,
+            distanceMeters = next.defaultDistanceMeters,
+            asmrTexture = next.defaultAsmr,
+            bodyPosture = next.defaultPosture,
+            bodyZone = next.defaultZone,
+            anchorY = next.defaultZone.anchorYNorm,
+            spatialMode = next.defaultSpatialMode,
+            locationLabel = locationLabel.ifBlank { next.cityLabel },
+            portalHint = portalHint.ifBlank { next.defaultPortalHint }
+        )
+    }
+}
 
 object PortalCodeGenerator {
     private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -314,8 +505,140 @@ object PortalCodeGenerator {
 }
 
 /**
- * Curated interactive ASMR + hypersensory starter demos covering BOTH Organic & Crystalline families.
- * Always clearly labeled as editable demos so users can feel posture, elevation, and ASMR immediately.
+ * Flagship procedural world scenarios ("gemelos sonoros") ready to listen, anchor in physical space,
+ * remix in Studio v2, and share via QR portal.
+ */
+object WorldScenePresets {
+    val all: List<AuraWave> = listOf(
+        AuraWave(
+            id = "scene_tokyo_crossing",
+            ownerId = "demo",
+            authorName = "Escenario · Aura",
+            title = "Calles de Tokio",
+            description = "Flujos urbanos nocturnos en Shibuya: lluvia fina sobre asfalto, oleadas de tránsito estéreo y destellos rítmicos.",
+            palette = WorldScene.TOKYO_CROSSING.defaultPalette.name,
+            soundProfile = WorldScene.TOKYO_CROSSING.defaultPalette.name,
+            spatialMode = WorldScene.TOKYO_CROSSING.defaultSpatialMode.name,
+            visibility = AuraVisibility.PUBLIC.name,
+            frequencyHz = WorldScene.TOKYO_CROSSING.defaultFrequencyHz.toLong(),
+            binauralOffsetHz = WorldScene.TOKYO_CROSSING.defaultBinauralOffsetHz.toDouble(),
+            orbitSpeed = WorldScene.TOKYO_CROSSING.defaultOrbitSpeed.toDouble(),
+            intensity = 0.84,
+            ringCount = 8L,
+            distanceMeters = WorldScene.TOKYO_CROSSING.defaultDistanceMeters.toDouble(),
+            locationLabel = WorldScene.TOKYO_CROSSING.cityLabel,
+            asmrTexture = WorldScene.TOKYO_CROSSING.defaultAsmr.name,
+            asmrLevel = 0.48,
+            asmrCloseness = 0.78,
+            bodyPosture = WorldScene.TOKYO_CROSSING.defaultPosture.name,
+            bodyZone = WorldScene.TOKYO_CROSSING.defaultZone.name,
+            hapticsEnabled = true,
+            sceneId = WorldScene.TOKYO_CROSSING.name,
+            sceneLevel = WorldScene.TOKYO_CROSSING.defaultSceneLevel.toDouble(),
+            sceneOpenness = WorldScene.TOKYO_CROSSING.defaultOpenness.toDouble(),
+            sceneDensity = WorldScene.TOKYO_CROSSING.defaultDensity.toDouble(),
+            sceneAzimuthDeg = WorldScene.TOKYO_CROSSING.defaultSceneAzimuthDeg.toDouble(),
+            portalHint = WorldScene.TOKYO_CROSSING.defaultPortalHint,
+            portalCode = "OA-TOKIO1"
+        ),
+        AuraWave(
+            id = "scene_wall_street",
+            ownerId = "demo",
+            authorName = "Escenario · Aura",
+            title = "Wall Street",
+            description = "Cañón urbano de rascacielos en hora pico: rumor grave contenido, cadencia firme y movimiento frontal intenso.",
+            palette = WorldScene.WALL_STREET.defaultPalette.name,
+            soundProfile = WorldScene.WALL_STREET.defaultPalette.name,
+            spatialMode = WorldScene.WALL_STREET.defaultSpatialMode.name,
+            visibility = AuraVisibility.PUBLIC.name,
+            frequencyHz = WorldScene.WALL_STREET.defaultFrequencyHz.toLong(),
+            binauralOffsetHz = WorldScene.WALL_STREET.defaultBinauralOffsetHz.toDouble(),
+            orbitSpeed = WorldScene.WALL_STREET.defaultOrbitSpeed.toDouble(),
+            intensity = 0.86,
+            ringCount = 7L,
+            distanceMeters = WorldScene.WALL_STREET.defaultDistanceMeters.toDouble(),
+            locationLabel = WorldScene.WALL_STREET.cityLabel,
+            asmrTexture = WorldScene.WALL_STREET.defaultAsmr.name,
+            asmrLevel = 0.36,
+            asmrCloseness = 0.70,
+            bodyPosture = WorldScene.WALL_STREET.defaultPosture.name,
+            bodyZone = WorldScene.WALL_STREET.defaultZone.name,
+            hapticsEnabled = true,
+            sceneId = WorldScene.WALL_STREET.name,
+            sceneLevel = WorldScene.WALL_STREET.defaultSceneLevel.toDouble(),
+            sceneOpenness = WorldScene.WALL_STREET.defaultOpenness.toDouble(),
+            sceneDensity = WorldScene.WALL_STREET.defaultDensity.toDouble(),
+            sceneAzimuthDeg = WorldScene.WALL_STREET.defaultSceneAzimuthDeg.toDouble(),
+            portalHint = WorldScene.WALL_STREET.defaultPortalHint,
+            portalCode = "OA-WALLST"
+        ),
+        AuraWave(
+            id = "scene_statue_liberty",
+            ownerId = "demo",
+            authorName = "Escenario · Aura",
+            title = "Estatua de la Libertad",
+            description = "Tarde abierta frente a la bahía: horizonte amplio, brisa marina continua y vaivén suave del agua.",
+            palette = WorldScene.STATUE_LIBERTY.defaultPalette.name,
+            soundProfile = WorldScene.STATUE_LIBERTY.defaultPalette.name,
+            spatialMode = WorldScene.STATUE_LIBERTY.defaultSpatialMode.name,
+            visibility = AuraVisibility.PUBLIC.name,
+            frequencyHz = WorldScene.STATUE_LIBERTY.defaultFrequencyHz.toLong(),
+            binauralOffsetHz = WorldScene.STATUE_LIBERTY.defaultBinauralOffsetHz.toDouble(),
+            orbitSpeed = WorldScene.STATUE_LIBERTY.defaultOrbitSpeed.toDouble(),
+            intensity = 0.80,
+            ringCount = 6L,
+            distanceMeters = WorldScene.STATUE_LIBERTY.defaultDistanceMeters.toDouble(),
+            locationLabel = WorldScene.STATUE_LIBERTY.cityLabel,
+            asmrTexture = WorldScene.STATUE_LIBERTY.defaultAsmr.name,
+            asmrLevel = 0.50,
+            asmrCloseness = 0.62,
+            bodyPosture = WorldScene.STATUE_LIBERTY.defaultPosture.name,
+            bodyZone = WorldScene.STATUE_LIBERTY.defaultZone.name,
+            hapticsEnabled = false,
+            sceneId = WorldScene.STATUE_LIBERTY.name,
+            sceneLevel = WorldScene.STATUE_LIBERTY.defaultSceneLevel.toDouble(),
+            sceneOpenness = WorldScene.STATUE_LIBERTY.defaultOpenness.toDouble(),
+            sceneDensity = WorldScene.STATUE_LIBERTY.defaultDensity.toDouble(),
+            sceneAzimuthDeg = WorldScene.STATUE_LIBERTY.defaultSceneAzimuthDeg.toDouble(),
+            portalHint = WorldScene.STATUE_LIBERTY.defaultPortalHint,
+            portalCode = "OA-LIBERT"
+        ),
+        AuraWave(
+            id = "scene_teotihuacan",
+            ownerId = "demo",
+            authorName = "Escenario · Aura",
+            title = "Teotihuacán",
+            description = "Calzada de los Muertos al ocaso: amplitud monumental, aire seco en piedra y pulsos graves espaciados.",
+            palette = WorldScene.TEOTIHUACAN.defaultPalette.name,
+            soundProfile = WorldScene.TEOTIHUACAN.defaultPalette.name,
+            spatialMode = WorldScene.TEOTIHUACAN.defaultSpatialMode.name,
+            visibility = AuraVisibility.PUBLIC.name,
+            frequencyHz = WorldScene.TEOTIHUACAN.defaultFrequencyHz.toLong(),
+            binauralOffsetHz = WorldScene.TEOTIHUACAN.defaultBinauralOffsetHz.toDouble(),
+            orbitSpeed = WorldScene.TEOTIHUACAN.defaultOrbitSpeed.toDouble(),
+            intensity = 0.86,
+            ringCount = 9L,
+            distanceMeters = WorldScene.TEOTIHUACAN.defaultDistanceMeters.toDouble(),
+            locationLabel = WorldScene.TEOTIHUACAN.cityLabel,
+            asmrTexture = WorldScene.TEOTIHUACAN.defaultAsmr.name,
+            asmrLevel = 0.44,
+            asmrCloseness = 0.58,
+            bodyPosture = WorldScene.TEOTIHUACAN.defaultPosture.name,
+            bodyZone = WorldScene.TEOTIHUACAN.defaultZone.name,
+            hapticsEnabled = true,
+            sceneId = WorldScene.TEOTIHUACAN.name,
+            sceneLevel = WorldScene.TEOTIHUACAN.defaultSceneLevel.toDouble(),
+            sceneOpenness = WorldScene.TEOTIHUACAN.defaultOpenness.toDouble(),
+            sceneDensity = WorldScene.TEOTIHUACAN.defaultDensity.toDouble(),
+            sceneAzimuthDeg = WorldScene.TEOTIHUACAN.defaultSceneAzimuthDeg.toDouble(),
+            portalHint = WorldScene.TEOTIHUACAN.defaultPortalHint,
+            portalCode = "OA-TEOTIH"
+        )
+    )
+}
+
+/**
+ * Curated interactive ASMR starter demos covering Organic & Crystalline families.
  */
 object AuraDemoPresets {
     val all: List<AuraWave> = listOf(
@@ -396,7 +719,7 @@ object AuraDemoPresets {
             ownerId = "demo",
             authorName = "Demo · Cristalina",
             title = "Cuenco hacia los Pies",
-            description = "Resonancia metálica cálida que desciende lentamente hacia los pies para enraizar el cuerpo.",
+            description = "Resonancia metálica cálida que desciende lentamente hacia los pies.",
             palette = AuraPalette.PULSO.name,
             soundProfile = AuraPalette.PULSO.name,
             spatialMode = SpatialMode.PENDULUM.name,
@@ -416,6 +739,9 @@ object AuraDemoPresets {
             portalCode = "OA-CUENCO"
         )
     )
+
+    val allInteractivePresets: List<AuraWave>
+        get() = WorldScenePresets.all + all
 }
 
 sealed interface UiState<out T> {

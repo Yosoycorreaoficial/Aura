@@ -41,6 +41,12 @@ function validAuraPayload(ownerId, overrides = {}) {
     bodyPosture: "RECLINING",
     bodyZone: "HANDS",
     hapticsEnabled: true,
+    sceneId: "TOKYO_CROSSING",
+    sceneLevel: 0.78,
+    sceneOpenness: 0.42,
+    sceneDensity: 0.86,
+    sceneAzimuthDeg: 20.0,
+    portalHint: "Mira hacia la avenida nocturna con auriculares.",
     portalCode: "OA-7K4M9X",
     resonanceCount: 0,
     createdAt: now,
@@ -108,14 +114,39 @@ test("Creador puede publicar aura ASMR con postura, zona corporal y código QR",
       asmrTexture: "QUARTZ_SPARKS",
       bodyZone: "CROWN",
       bodyPosture: "LYING_DOWN",
+      sceneId: "TEOTIHUACAN",
+      sceneOpenness: 0.96,
+      sceneDensity: 0.28,
+      sceneAzimuthDeg: 180.0,
+      portalHint: "Ideal en espacio despejado mirando al frente.",
       updatedAt: new Date(Date.now() - 500),
     })
   );
 
-  // Rechazar textura ASMR inválida y código QR inválido
+  // Rechazar textura ASMR inválida, escenario inválido, rangos inválidos y código QR inválido
   await assertFails(
     aliceDb.collection("auras").doc("aura_bad_asmr").set(
       validAuraPayload(ALICE_UID, { asmrTexture: "FAKE_SOUND" })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("auras").doc("aura_bad_scene").set(
+      validAuraPayload(ALICE_UID, { sceneId: "MARS" })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("auras").doc("aura_bad_openness").set(
+      validAuraPayload(ALICE_UID, { sceneOpenness: 1.5 })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("auras").doc("aura_bad_density").set(
+      validAuraPayload(ALICE_UID, { sceneDensity: -0.1 })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("auras").doc("aura_bad_hint").set(
+      validAuraPayload(ALICE_UID, { portalHint: "x".repeat(121) })
     )
   );
   await assertFails(
@@ -160,6 +191,7 @@ test("Bandeja recibidas A->B (QR) está aislada por usuario", async () => {
       asmrTexture: "SAND_BRUSH",
       bodyPosture: "RECLINING",
       bodyZone: "HANDS",
+      sceneId: "TOKYO_CROSSING",
       note: "Pruébala en el sillón",
       createdAt: now,
     })

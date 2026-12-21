@@ -45,6 +45,15 @@
         "bodyPosture": { "type": "string", "enum": ["LYING_DOWN", "RECLINING", "WALKING"] },
         "bodyZone": { "type": "string", "enum": ["CROWN", "HANDS", "FEET", "BODY_SWEEP"] },
         "hapticsEnabled": { "type": "boolean" },
+        "sceneId": {
+          "type": "string",
+          "enum": ["NONE", "TOKYO_CROSSING", "WALL_STREET", "STATUE_LIBERTY", "TEOTIHUACAN"]
+        },
+        "sceneLevel": { "type": "number" },
+        "sceneOpenness": { "type": "number" },
+        "sceneDensity": { "type": "number" },
+        "sceneAzimuthDeg": { "type": "number" },
+        "portalHint": { "type": "string" },
         "portalCode": { "type": "string" },
         "remixedFromId": { "type": "string" },
         "resonanceCount": { "type": "integer" },
@@ -101,6 +110,7 @@
         "asmrTexture": { "type": "string" },
         "bodyPosture": { "type": "string" },
         "bodyZone": { "type": "string" },
+        "sceneId": { "type": "string" },
         "note": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       },

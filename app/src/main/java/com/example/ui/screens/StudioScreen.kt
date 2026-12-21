@@ -30,12 +30,13 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Button
@@ -48,8 +49,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -80,6 +79,7 @@ import com.example.model.AuraPalette
 import com.example.model.AuraVisibility
 import com.example.model.BodyPosture
 import com.example.model.SpatialMode
+import com.example.model.WorldScene
 import com.example.ui.components.AuraWaveCanvas
 import com.example.ui.components.BodyZoneSelector
 import com.example.ui.components.SpatialBackdrop
@@ -99,14 +99,20 @@ fun StudioScreen(
     isPlaying: Boolean,
     isSensorEnabled: Boolean,
     isSensorAvailable: Boolean,
+    hasLightSensor: Boolean,
     liveAzimuthDeg: Float,
+    liveSceneAzimuthDeg: Float,
     liveElevation: Float,
     liveAmplitude: Float,
     suggestedPosture: BodyPosture,
     motionEnergy: Float,
+    ambientLightLux: Float,
     isNearField: Boolean,
     isPublishing: Boolean,
     onUpdateDraft: ((AuraDraft) -> AuraDraft) -> Unit,
+    onSelectScene: (WorldScene) -> Unit,
+    onExploreRandomFlow: () -> Unit,
+    onCalibrateFront: () -> Unit,
     onTogglePreview: () -> Unit,
     onToggleSensor: () -> Unit,
     onPublish: () -> Unit,
@@ -123,7 +129,7 @@ fun StudioScreen(
         )
     }
     var cameraNotice by remember { mutableStateOf<String?>(null) }
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Cuerpo, 1 = ASMR, 2 = Visual, 3 = Enviar
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Lugar, 1 = Cuerpo, 2 = Capas, 3 = Portal
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -146,11 +152,11 @@ fun StudioScreen(
     }
 
     Column(modifier = modifier.fillMaxSize().background(ObsidianVoid)) {
-        // Upper spatial viewport
+        // Upper dual-layer spatial radar viewport
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(0.90f)
+                .weight(0.88f)
         ) {
             SpatialBackdrop(
                 useCamera = useCamera,
@@ -173,16 +179,26 @@ fun StudioScreen(
                 interactivePlacement = true,
                 showCompassGrid = true,
                 isNearField = isNearField,
+                showSceneNode = draft.scene != WorldScene.NONE,
+                sceneAnchorX = draft.sceneAnchorX,
+                sceneAnchorY = draft.sceneAnchorY,
+                liveSceneAzimuthDeg = liveSceneAzimuthDeg,
                 onPlaceAnchor = { nx, ny, az ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onUpdateDraft {
                         it.copy(anchorX = nx, anchorY = ny, azimuthDeg = az)
                     }
                 },
+                onPlaceSceneAnchor = { nx, ny, az ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUpdateDraft {
+                        it.copy(sceneAnchorX = nx, sceneAnchorY = ny, sceneAzimuthDeg = az)
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Top floating telemetry & hardware toggles
+            // Top floating telemetry & hardware controls
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -193,14 +209,13 @@ fun StudioScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = ObsidianVoid.copy(alpha = 0.68f),
+                        color = ObsidianVoid.copy(alpha = 0.72f),
                         border = BorderStroke(1.dp, palette.primaryColor.copy(alpha = 0.45f))
                     ) {
-                        val asmrLabel = if (draft.asmrTexture != AsmrTexture.NONE) {
-                            " · ${draft.asmrTexture.shortLabel}"
-                        } else ""
+                        val scenePart = if (draft.scene != WorldScene.NONE) "${draft.scene.shortLabel} · " else ""
+                        val asmrPart = if (draft.asmrTexture != AsmrTexture.NONE) " · ${draft.asmrTexture.shortLabel}" else ""
                         Text(
-                            text = "${draft.bodyZone.shortLabel}$asmrLabel · ${draft.frequencyHz} Hz",
+                            text = "$scenePart${draft.bodyZone.shortLabel}$asmrPart",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.primaryColor,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
@@ -222,8 +237,26 @@ fun StudioScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isSensorAvailable) {
+                        Surface(
+                            onClick = onCalibrateFront,
+                            shape = CircleShape,
+                            color = ObsidianVoid.copy(alpha = 0.68f),
+                            border = BorderStroke(1.dp, palette.secondaryColor.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("studio_calibrate_front_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.MyLocation,
+                                    contentDescription = stringResource(R.string.studio_calibrate_front),
+                                    tint = palette.secondaryColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                         Surface(
                             onClick = onToggleSensor,
                             shape = CircleShape,
@@ -238,7 +271,7 @@ fun StudioScreen(
                                     imageVector = Icons.Filled.Explore,
                                     contentDescription = if (isSensorEnabled) "Desactivar sensores" else "Activar sensores",
                                     tint = if (isSensorEnabled) palette.primaryColor else MistSecondary,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
@@ -267,21 +300,21 @@ fun StudioScreen(
                                 imageVector = if (useCamera) Icons.Filled.CameraAlt else Icons.Filled.VideocamOff,
                                 contentDescription = if (useCamera) "Desactivar cámara AR" else "Activar cámara AR",
                                 tint = if (useCamera) palette.primaryColor else MistSecondary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Bottom row inside viewport: hint + live motion meter + play orb
+            // Bottom row inside viewport: legend/hint + motion meter + play orb
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, ObsidianVoid.copy(alpha = 0.85f))
+                            colors = listOf(Color.Transparent, ObsidianVoid.copy(alpha = 0.88f))
                         )
                     )
                     .padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 20.dp),
@@ -290,7 +323,11 @@ fun StudioScreen(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = cameraNotice ?: stringResource(R.string.studio_touch_hint),
+                        text = cameraNotice ?: if (draft.scene != WorldScene.NONE) {
+                            "◇ Lugar (${draft.sceneAzimuthDeg.roundToInt()}°) · ● Cuerpo (${draft.azimuthDeg.roundToInt()}°)"
+                        } else {
+                            stringResource(R.string.studio_touch_hint)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MistSecondary
                     )
@@ -322,7 +359,7 @@ fun StudioScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "Pausar vista previa" else "Escuchar aura 8D",
+                            contentDescription = if (isPlaying) "Pausar vista previa" else "Escuchar mezcla",
                             tint = ObsidianVoid,
                             modifier = Modifier.size(28.dp)
                         )
@@ -335,7 +372,7 @@ fun StudioScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.10f),
+                .weight(1.12f),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = GlassCardSurface,
             border = BorderStroke(1.dp, GlassBorderSubtle.copy(alpha = 0.65f))
@@ -345,7 +382,6 @@ fun StudioScreen(
                     .fillMaxSize()
                     .padding(top = 12.dp)
             ) {
-                // 4 compact segmented pill tabs
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -356,31 +392,31 @@ fun StudioScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     StudioTabPill(
-                        label = "Cuerpo",
-                        icon = Icons.Filled.AccessibilityNew,
+                        label = "Lugar",
+                        icon = Icons.Filled.Terrain,
                         selected = selectedTab == 0,
                         accent = palette.primaryColor,
                         onClick = { selectedTab = 0 },
-                        modifier = Modifier.weight(1f).testTag("studio_tab_body")
+                        modifier = Modifier.weight(1f).testTag("studio_tab_scene")
                     )
                     StudioTabPill(
-                        label = "ASMR",
-                        icon = Icons.Filled.GraphicEq,
+                        label = "Cuerpo",
+                        icon = Icons.Filled.AccessibilityNew,
                         selected = selectedTab == 1,
                         accent = palette.primaryColor,
                         onClick = { selectedTab = 1 },
-                        modifier = Modifier.weight(1f).testTag("studio_tab_asmr")
+                        modifier = Modifier.weight(1f).testTag("studio_tab_body")
                     )
                     StudioTabPill(
-                        label = "Visual",
-                        icon = Icons.Filled.Palette,
+                        label = "Capas",
+                        icon = Icons.Filled.GraphicEq,
                         selected = selectedTab == 2,
                         accent = palette.primaryColor,
                         onClick = { selectedTab = 2 },
-                        modifier = Modifier.weight(1f).testTag("studio_tab_visual")
+                        modifier = Modifier.weight(1f).testTag("studio_tab_asmr")
                     )
                     StudioTabPill(
-                        label = "Enviar",
+                        label = "Portal",
                         icon = Icons.Filled.Send,
                         selected = selectedTab == 3,
                         accent = palette.primaryColor,
@@ -397,14 +433,25 @@ fun StudioScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     when (selectedTab) {
-                        0 -> StudioBodyControls(
+                        0 -> StudioSceneControls(
+                            draft = draft,
+                            ambientLightLux = ambientLightLux,
+                            hasLightSensor = hasLightSensor,
+                            onSelectScene = onSelectScene,
+                            onExploreRandom = onExploreRandomFlow,
+                            onCalibrateFront = onCalibrateFront,
+                            onUpdateDraft = onUpdateDraft
+                        )
+                        1 -> StudioBodyControls(
                             draft = draft,
                             suggestedPosture = suggestedPosture,
                             isSensorEnabled = isSensorEnabled,
                             onUpdateDraft = onUpdateDraft
                         )
-                        1 -> StudioAsmrAndAudioControls(draft = draft, onUpdateDraft = onUpdateDraft)
-                        2 -> StudioVisualControls(draft = draft, onUpdateDraft = onUpdateDraft)
+                        2 -> StudioLayersAndVisualControls(
+                            draft = draft,
+                            onUpdateDraft = onUpdateDraft
+                        )
                         else -> StudioPublishControls(
                             draft = draft,
                             isPublishing = isPublishing,
@@ -533,7 +580,7 @@ private fun StudioBodyControls(
     }
 
     Text(
-        text = "Hacia dónde dirigir la onda",
+        text = "Hacia dónde dirigir la capa corporal",
         style = MaterialTheme.typography.titleSmall,
         color = LuminousWhite
     )
@@ -546,7 +593,6 @@ private fun StudioBodyControls(
         }
     )
 
-    // Synchronized palm haptics toggle
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = GlassCardElevated,
@@ -560,10 +606,7 @@ private fun StudioBodyControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Icon(
                     imageVector = Icons.Filled.Vibration,
                     contentDescription = null,
@@ -572,25 +615,14 @@ private fun StudioBodyControls(
                 )
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text(
-                        text = "Háptica en palmas",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = LuminousWhite
-                    )
-                    Text(
-                        text = "Micropulsos suaves al compás de la onda",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MistSecondary
-                    )
+                    Text("Háptica en palmas", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
+                    Text("Micropulsos suaves al compás de la onda", style = MaterialTheme.typography.bodySmall, color = MistSecondary)
                 }
             }
             Switch(
                 checked = draft.hapticsEnabled,
                 onCheckedChange = { enabled -> onUpdateDraft { it.copy(hapticsEnabled = enabled) } },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = ObsidianVoid,
-                    checkedTrackColor = accent
-                ),
+                colors = SwitchDefaults.colors(checkedThumbColor = ObsidianVoid, checkedTrackColor = accent),
                 modifier = Modifier.testTag("studio_haptics_switch")
             )
         }
@@ -598,13 +630,13 @@ private fun StudioBodyControls(
 }
 
 @Composable
-private fun StudioAsmrAndAudioControls(
+private fun StudioLayersAndVisualControls(
     draft: AuraDraft,
     onUpdateDraft: ((AuraDraft) -> AuraDraft) -> Unit
 ) {
     val accent = draft.palette.primaryColor
 
-    Text("Textura ASMR · Orgánica", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
+    Text("Capa íntima · Orgánica", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             AsmrChip(
@@ -623,7 +655,7 @@ private fun StudioAsmrAndAudioControls(
                     onUpdateDraft {
                         it.copy(
                             asmrTexture = texture,
-                            asmrLevel = if (it.asmrLevel < 0.2f) 0.62f else it.asmrLevel
+                            asmrLevel = if (it.asmrLevel < 0.2f) 0.56f else it.asmrLevel
                         )
                     }
                 }
@@ -631,7 +663,7 @@ private fun StudioAsmrAndAudioControls(
         }
     }
 
-    Text("Textura ASMR · Cristalina", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
+    Text("Capa íntima · Cristalina", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(AsmrTexture.crystallineEntries) { texture ->
             AsmrChip(
@@ -642,7 +674,7 @@ private fun StudioAsmrAndAudioControls(
                     onUpdateDraft {
                         it.copy(
                             asmrTexture = texture,
-                            asmrLevel = if (it.asmrLevel < 0.2f) 0.62f else it.asmrLevel
+                            asmrLevel = if (it.asmrLevel < 0.2f) 0.56f else it.asmrLevel
                         )
                     }
                 }
@@ -651,7 +683,7 @@ private fun StudioAsmrAndAudioControls(
     }
 
     if (draft.asmrTexture != AsmrTexture.NONE) {
-        LabeledSlider(
+        StudioLabeledSlider(
             label = "Nivel ASMR (${draft.asmrTexture.shortLabel})",
             valueText = "${(draft.asmrLevel * 100).roundToInt()}%",
             value = draft.asmrLevel,
@@ -659,9 +691,8 @@ private fun StudioAsmrAndAudioControls(
             accent = accent,
             onValueChange = { v -> onUpdateDraft { it.copy(asmrLevel = v) } }
         )
-
-        LabeledSlider(
-            label = "Cercanía binaural al oído",
+        StudioLabeledSlider(
+            label = "Cercanía estéreo al oído",
             valueText = "${(draft.asmrCloseness * 100).roundToInt()}%",
             value = draft.asmrCloseness,
             valueRange = 0.2f..1f,
@@ -670,7 +701,7 @@ private fun StudioAsmrAndAudioControls(
         )
     }
 
-    Text("Movimiento espacial (8D)", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
+    Text("Movimiento espacial", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         SpatialMode.entries.forEach { mode ->
             val selected = draft.spatialMode == mode
@@ -696,7 +727,7 @@ private fun StudioAsmrAndAudioControls(
         }
     }
 
-    Text("Frecuencias armónicas", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
+    Text("Frecuencia armónica y paleta", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(SOLFEGGIO_FREQS) { freq ->
             val selected = draft.frequencyHz == freq
@@ -721,16 +752,61 @@ private fun StudioAsmrAndAudioControls(
         }
     }
 
-    LabeledSlider(
-        label = "Velocidad de órbita 8D",
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(vertical = 2.dp)
+    ) {
+        items(AuraPalette.entries) { item ->
+            val selected = draft.palette == item
+            Surface(
+                onClick = {
+                    onUpdateDraft {
+                        it.copy(palette = item, soundProfile = item, frequencyHz = item.defaultFrequencyHz)
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                color = if (selected) item.primaryColor.copy(alpha = 0.18f) else GlassCardElevated,
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) item.primaryColor else GlassBorderSubtle
+                ),
+                modifier = Modifier.height(48.dp).testTag("palette_option_${item.name.lowercase()}")
+            ) {
+                Row(modifier = Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(item.primaryColor, item.secondaryColor)))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = item.displayName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) LuminousWhite else MistSecondary
+                    )
+                }
+            }
+        }
+    }
+
+    StudioLabeledSlider(
+        label = "Velocidad de órbita",
         valueText = "${"%.2f".format(draft.orbitSpeed)}x",
         value = draft.orbitSpeed,
         valueRange = 0.1f..2.0f,
         accent = accent,
         onValueChange = { v -> onUpdateDraft { it.copy(orbitSpeed = v) } }
     )
-
-    LabeledSlider(
+    StudioLabeledSlider(
+        label = "Distancia percibida",
+        valueText = "${"%.1f".format(draft.distanceMeters)} m",
+        value = draft.distanceMeters,
+        valueRange = 0.5f..10.0f,
+        accent = accent,
+        onValueChange = { v -> onUpdateDraft { it.copy(distanceMeters = v) } }
+    )
+    StudioLabeledSlider(
         label = "Desfase binaural",
         valueText = "${"%.1f".format(draft.binauralOffsetHz)} Hz",
         value = draft.binauralOffsetHz,
@@ -769,92 +845,6 @@ private fun AsmrChip(
 }
 
 @Composable
-private fun StudioVisualControls(
-    draft: AuraDraft,
-    onUpdateDraft: ((AuraDraft) -> AuraDraft) -> Unit
-) {
-    val accent = draft.palette.primaryColor
-
-    Text("Paleta energética", style = MaterialTheme.typography.titleSmall, color = LuminousWhite)
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(vertical = 2.dp)
-    ) {
-        items(AuraPalette.entries) { item ->
-            val selected = draft.palette == item
-            Surface(
-                onClick = {
-                    onUpdateDraft {
-                        it.copy(
-                            palette = item,
-                            soundProfile = item,
-                            frequencyHz = item.defaultFrequencyHz
-                        )
-                    }
-                },
-                shape = RoundedCornerShape(16.dp),
-                color = if (selected) item.primaryColor.copy(alpha = 0.18f) else GlassCardElevated,
-                border = BorderStroke(
-                    width = if (selected) 1.5.dp else 1.dp,
-                    color = if (selected) item.primaryColor else GlassBorderSubtle
-                ),
-                modifier = Modifier.height(52.dp).testTag("palette_option_${item.name.lowercase()}")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(item.primaryColor, item.secondaryColor)
-                                )
-                            )
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = item.displayName,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) LuminousWhite else MistSecondary
-                    )
-                }
-            }
-        }
-    }
-
-    LabeledSlider(
-        label = "Ondas concéntricas",
-        valueText = "${draft.ringCount} anillos",
-        value = draft.ringCount.toFloat(),
-        valueRange = 3f..10f,
-        steps = 6,
-        accent = accent,
-        onValueChange = { v -> onUpdateDraft { it.copy(ringCount = v.roundToInt()) } }
-    )
-
-    LabeledSlider(
-        label = "Intensidad luminosa y sonora",
-        valueText = "${(draft.intensity * 100).roundToInt()}%",
-        value = draft.intensity,
-        valueRange = 0.25f..1.0f,
-        accent = accent,
-        onValueChange = { v -> onUpdateDraft { it.copy(intensity = v) } }
-    )
-
-    LabeledSlider(
-        label = "Distancia percibida",
-        valueText = "${"%.1f".format(draft.distanceMeters)} m",
-        value = draft.distanceMeters,
-        valueRange = 0.5f..10.0f,
-        accent = accent,
-        onValueChange = { v -> onUpdateDraft { it.copy(distanceMeters = v) } }
-    )
-}
-
-@Composable
 private fun StudioPublishControls(
     draft: AuraDraft,
     isPublishing: Boolean,
@@ -888,50 +878,75 @@ private fun StudioPublishControls(
         }
     }
 
+    // Live hybrid-portal recipe summary before publishing
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = GlassCardElevated,
+        border = BorderStroke(1.dp, GlassBorderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Resumen de tu portal", style = MaterialTheme.typography.labelMedium, color = accent)
+            val sceneTxt = if (draft.scene != WorldScene.NONE) {
+                "${draft.scene.displayName} (Apertura ${(draft.sceneOpenness * 100).roundToInt()}% · Densidad ${(draft.sceneDensity * 100).roundToInt()}%)"
+            } else {
+                "Lienzo libre (sin escenario base)"
+            }
+            Text(sceneTxt, style = MaterialTheme.typography.bodySmall, color = LuminousWhite)
+            Text(
+                text = "${draft.asmrTexture.displayName} · ${draft.bodyPosture.displayName} · ${draft.bodyZone.shortLabel} · ${draft.frequencyHz} Hz",
+                style = MaterialTheme.typography.labelSmall,
+                color = MistSecondary
+            )
+        }
+    }
+
     OutlinedTextField(
         value = draft.title,
         onValueChange = { text -> onUpdateDraft { it.copy(title = text.take(60)) } },
-        label = { Text("Nombre de tu onda de aura") },
-        placeholder = { Text("Ej. Brisa tibia en mis manos") },
+        label = { Text("Nombre del portal") },
+        placeholder = { Text("Ej. Tokio bajo lluvia desde mi balcón") },
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
         colors = fieldColors,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("studio_title_input")
+        modifier = Modifier.fillMaxWidth().testTag("studio_title_input")
     )
 
     OutlinedTextField(
         value = draft.description,
         onValueChange = { text -> onUpdateDraft { it.copy(description = text.take(280)) } },
-        label = { Text("Sensación o intención") },
-        placeholder = { Text("Describe la postura o cómo sentirla con auriculares...") },
+        label = { Text("Atmósfera o descripción") },
+        placeholder = { Text("Describe cómo percibir los flujos de este espacio…") },
         minLines = 2,
         maxLines = 3,
         shape = RoundedCornerShape(16.dp),
         colors = fieldColors,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("studio_description_input")
+        modifier = Modifier.fillMaxWidth().testTag("studio_description_input")
     )
 
     OutlinedTextField(
         value = draft.locationLabel,
         onValueChange = { text -> onUpdateDraft { it.copy(locationLabel = text.take(60)) } },
         label = { Text("Lugar físico sugerido (opcional)") },
-        placeholder = { Text("Ej. Sillón del salón, Parque, Mirador") },
+        placeholder = { Text("Ej. Terraza, Parque, Ventana norte") },
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
         colors = fieldColors,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("studio_location_input")
+        modifier = Modifier.fillMaxWidth().testTag("studio_location_input")
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    OutlinedTextField(
+        value = draft.portalHint,
+        onValueChange = { text -> onUpdateDraft { it.copy(portalHint = text.take(120)) } },
+        label = { Text("Nota para la tarjeta QR (opcional)") },
+        placeholder = { Text("Ej. Ponte audífonos y mira hacia la avenida") },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        colors = fieldColors,
+        modifier = Modifier.fillMaxWidth().testTag("studio_portal_hint_input")
+    )
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         AuraVisibility.entries.forEach { vis ->
             val selected = draft.visibility == vis
             Surface(
@@ -939,15 +954,9 @@ private fun StudioPublishControls(
                 shape = RoundedCornerShape(14.dp),
                 color = if (selected) accent.copy(alpha = 0.18f) else GlassCardElevated,
                 border = BorderStroke(1.dp, if (selected) accent else GlassBorderSubtle),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("visibility_${vis.name.lowercase()}")
+                modifier = Modifier.weight(1f).height(48.dp).testTag("visibility_${vis.name.lowercase()}")
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = if (vis == AuraVisibility.PUBLIC) Icons.Filled.Public else Icons.Filled.Lock,
                         contentDescription = null,
@@ -971,12 +980,7 @@ private fun StudioPublishControls(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(
-                imageVector = Icons.Filled.QrCode2,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(18.dp)
-            )
+            Icon(Icons.Filled.QrCode2, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
             Text(
                 text = stringResource(R.string.studio_publish_qr_hint),
                 style = MaterialTheme.typography.bodySmall,
@@ -989,21 +993,11 @@ private fun StudioPublishControls(
         onClick = onPublish,
         enabled = !isPublishing && draft.title.trim().length >= 2,
         shape = RoundedCornerShape(50),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = accent,
-            contentColor = ObsidianVoid
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .testTag("studio_publish_button")
+        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = ObsidianVoid),
+        modifier = Modifier.fillMaxWidth().height(54.dp).testTag("studio_publish_button")
     ) {
         if (isPublishing) {
-            CircularProgressIndicator(
-                color = ObsidianVoid,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.size(22.dp)
-            )
+            CircularProgressIndicator(color = ObsidianVoid, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
         } else {
             Icon(imageVector = Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -1016,38 +1010,5 @@ private fun StudioPublishControls(
                 style = MaterialTheme.typography.titleSmall
             )
         }
-    }
-}
-
-@Composable
-private fun LabeledSlider(
-    label: String,
-    valueText: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    accent: Color,
-    steps: Int = 0,
-    onValueChange: (Float) -> Unit
-) {
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MistSecondary)
-            Text(text = valueText, style = MaterialTheme.typography.labelMedium, color = accent)
-        }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
-            colors = SliderDefaults.colors(
-                thumbColor = accent,
-                activeTrackColor = accent,
-                inactiveTrackColor = GlassBorderSubtle
-            )
-        )
     }
 }

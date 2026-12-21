@@ -132,7 +132,7 @@ fun QrPortalDialog(
                     OutlinedButton(
                         onClick = {
                             val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cb?.setPrimaryClip(ClipData.newPlainText("Código Portal Onda Aura", portalCode))
+                            cb?.setPrimaryClip(ClipData.newPlainText("Código Portal Aura", portalCode))
                             onCopied("Código copiado: $portalCode")
                         },
                         shape = RoundedCornerShape(50),

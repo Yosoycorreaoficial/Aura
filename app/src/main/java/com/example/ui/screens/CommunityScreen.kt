@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Waves
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +61,7 @@ import com.example.model.AuraDemoPresets
 import com.example.model.AuraPalette
 import com.example.model.AuraWave
 import com.example.model.UiState
+import com.example.model.WorldScenePresets
 import com.example.ui.components.AuraCommunityCard
 import com.example.ui.components.AuraWaveThumbnailBadge
 import com.example.ui.theme.AuraCyan
@@ -69,6 +71,7 @@ import com.example.ui.theme.GlassCardSurface
 import com.example.ui.theme.LuminousWhite
 import com.example.ui.theme.MistSecondary
 import com.example.ui.theme.ObsidianVoid
+import kotlin.math.roundToInt
 
 @Composable
 fun CommunityScreen(
@@ -78,6 +81,7 @@ fun CommunityScreen(
     selectedVibeFilter: AuraPalette?,
     onSelectVibeFilter: (AuraPalette?) -> Unit,
     onOpenPlayer: (AuraWave) -> Unit,
+    onRemixInStudio: (AuraWave) -> Unit,
     onOpenStudio: () -> Unit,
     onOpenQrScanner: () -> Unit,
     onQrClick: (AuraWave) -> Unit,
@@ -92,11 +96,7 @@ fun CommunityScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0B1126),
-                        ObsidianVoid,
-                        ObsidianVoid
-                    )
+                    colors = listOf(Color(0xFF0B1126), ObsidianVoid, ObsidianVoid)
                 )
             ),
         contentAlignment = Alignment.TopCenter
@@ -106,7 +106,7 @@ fun CommunityScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
             contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Header with QR scanner action
             item {
@@ -168,7 +168,7 @@ fun CommunityScreen(
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = "8D",
+                                    text = "Estéreo",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AuraCyan
                                 )
@@ -178,7 +178,38 @@ fun CommunityScreen(
                 }
             }
 
-            // Hero Studio Launcher Banner
+            // Flagship World Scenarios carousel
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = stringResource(R.string.community_scenes_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = LuminousWhite
+                        )
+                        Text(
+                            text = stringResource(R.string.community_scenes_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MistSecondary
+                        )
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        items(WorldScenePresets.all, key = { it.id }) { sceneAura ->
+                            WorldSceneCard(
+                                aura = sceneAura,
+                                onPlayClick = { onOpenPlayer(sceneAura) },
+                                onRemixClick = { onRemixInStudio(sceneAura) },
+                                onQrClick = { onQrClick(sceneAura) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Studio v2 Hero Launcher Banner
             item {
                 StudioHeroBanner(
                     onClick = onOpenStudio,
@@ -186,7 +217,7 @@ fun CommunityScreen(
                 )
             }
 
-            // Interactive ASMR Hypersensory Demos carousel
+            // Secondary ASMR starter demos
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
@@ -216,7 +247,7 @@ fun CommunityScreen(
                 }
             }
 
-            // Vibe Filter Chips
+            // Vibe Filter Chips for shared community feed
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
@@ -272,9 +303,7 @@ fun CommunityScreen(
                 is UiState.Loading -> {
                     item {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(color = AuraCyan)
@@ -288,9 +317,7 @@ fun CommunityScreen(
                             shape = RoundedCornerShape(20.dp),
                             color = ErrorRose.copy(alpha = 0.12f),
                             border = BorderStroke(1.dp, ErrorRose.copy(alpha = 0.4f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
                         ) {
                             Column(
                                 modifier = Modifier.padding(20.dp),
@@ -347,6 +374,174 @@ fun CommunityScreen(
 }
 
 @Composable
+private fun WorldSceneCard(
+    aura: AuraWave,
+    onPlayClick: () -> Unit,
+    onRemixClick: () -> Unit,
+    onQrClick: () -> Unit
+) {
+    val palette = aura.paletteEnum()
+    val scene = aura.sceneEnum()
+
+    Surface(
+        modifier = Modifier
+            .width(276.dp)
+            .height(226.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(onClick = onPlayClick)
+            .testTag("world_scene_card_${aura.id}"),
+        shape = RoundedCornerShape(26.dp),
+        color = GlassCardSurface,
+        border = BorderStroke(1.dp, palette.primaryColor.copy(alpha = 0.42f))
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = aura.resolvedCoverArtRes()),
+                contentDescription = aura.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                ObsidianVoid.copy(alpha = 0.22f),
+                                ObsidianVoid.copy(alpha = 0.56f),
+                                ObsidianVoid.copy(alpha = 0.94f)
+                            )
+                        )
+                    )
+            )
+
+            // Top badges
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = ObsidianVoid.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, palette.primaryColor.copy(alpha = 0.55f))
+                ) {
+                    Text(
+                        text = scene.cityLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.primaryColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = ObsidianVoid.copy(alpha = 0.72f)
+                ) {
+                    Text(
+                        text = "Ap. ${(aura.sceneOpenness * 100).roundToInt()}% · Flujo ${(aura.sceneDensity * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LuminousWhite,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            // Bottom content & actions
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(14.dp)
+            ) {
+                Text(
+                    text = aura.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = LuminousWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = scene.flowSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MistSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            onClick = onQrClick,
+                            shape = CircleShape,
+                            color = ObsidianVoid.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, GlassBorderSubtle),
+                            modifier = Modifier.size(48.dp).testTag("scene_qr_${aura.id}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCode2,
+                                    contentDescription = "Ver QR de ${aura.title}",
+                                    tint = palette.primaryColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = onRemixClick,
+                            shape = CircleShape,
+                            color = ObsidianVoid.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, palette.secondaryColor.copy(alpha = 0.55f)),
+                            modifier = Modifier.size(48.dp).testTag("scene_remix_${aura.id}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = "Editar ${aura.title} en el Estudio",
+                                    tint = palette.secondaryColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        onClick = onPlayClick,
+                        shape = RoundedCornerShape(50),
+                        color = palette.primaryColor,
+                        modifier = Modifier.height(48.dp).testTag("scene_play_${aura.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Entrar a ${aura.title}",
+                                tint = ObsidianVoid,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Entrar",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ObsidianVoid
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DemoAuraCard(
     aura: AuraWave,
     onPlayClick: () -> Unit,
@@ -357,14 +552,14 @@ private fun DemoAuraCard(
     val zone = aura.bodyZoneEnum()
     val posture = aura.bodyPostureEnum()
     val familyBadge = when (asmr.family) {
-        AsmrFamily.ORGANIC -> "Demo · Orgánica"
-        AsmrFamily.CRYSTALLINE -> "Demo · Cristalina"
-        AsmrFamily.NONE -> "Demo · 8D"
+        AsmrFamily.ORGANIC -> "Orgánica"
+        AsmrFamily.CRYSTALLINE -> "Cristalina"
+        AsmrFamily.NONE -> "8D"
     }
 
     Surface(
         modifier = Modifier
-            .width(236.dp)
+            .width(228.dp)
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onPlayClick)
             .testTag("demo_card_${aura.id}"),
@@ -378,10 +573,7 @@ private fun DemoAuraCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = palette.primaryColor.copy(alpha = 0.16f)
-                ) {
+                Surface(shape = RoundedCornerShape(50), color = palette.primaryColor.copy(alpha = 0.16f)) {
                     Text(
                         text = familyBadge,
                         style = MaterialTheme.typography.labelSmall,
@@ -398,7 +590,6 @@ private fun DemoAuraCard(
             }
 
             Spacer(Modifier.height(10.dp))
-
             Text(
                 text = aura.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -416,7 +607,6 @@ private fun DemoAuraCard(
             )
 
             Spacer(Modifier.height(12.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -427,9 +617,7 @@ private fun DemoAuraCard(
                     shape = CircleShape,
                     color = ObsidianVoid.copy(alpha = 0.65f),
                     border = BorderStroke(1.dp, GlassBorderSubtle),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("demo_qr_${aura.id}")
+                    modifier = Modifier.size(48.dp).testTag("demo_qr_${aura.id}")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -440,7 +628,6 @@ private fun DemoAuraCard(
                         )
                     }
                 }
-
                 Surface(
                     onClick = onPlayClick,
                     shape = RoundedCornerShape(50),
@@ -458,11 +645,7 @@ private fun DemoAuraCard(
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "Probar",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ObsidianVoid
-                        )
+                        Text("Probar", style = MaterialTheme.typography.labelLarge, color = ObsidianVoid)
                     }
                 }
             }
@@ -478,7 +661,7 @@ private fun StudioHeroBanner(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(140.dp)
             .clip(RoundedCornerShape(26.dp))
             .clickable(onClick = onClick)
             .testTag("community_studio_banner"),
@@ -499,8 +682,8 @@ private fun StudioHeroBanner(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                ObsidianVoid.copy(alpha = 0.90f),
-                                ObsidianVoid.copy(alpha = 0.62f),
+                                ObsidianVoid.copy(alpha = 0.92f),
+                                ObsidianVoid.copy(alpha = 0.65f),
                                 Color.Transparent
                             )
                         )
@@ -523,36 +706,30 @@ private fun StudioHeroBanner(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "ESTUDIO AR · ASMR · 8D",
+                            text = "ESTUDIO HÍBRIDO · 2 CAPAS",
                             style = MaterialTheme.typography.labelSmall,
                             color = AuraCyan
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Sitúa tu propia onda",
-                        style = MaterialTheme.typography.headlineMedium,
+                        text = "Mezcla un lugar con tu espacio",
+                        style = MaterialTheme.typography.titleLarge,
                         color = LuminousWhite
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Dirige aura a cabeza, manos o pies y genera un QR",
+                        text = "Ajusta apertura, densidad, frente y genera un portal QR",
                         style = MaterialTheme.typography.bodySmall,
                         color = MistSecondary
                     )
                 }
-
                 Spacer(Modifier.width(12.dp))
-
-                Surface(
-                    shape = CircleShape,
-                    color = AuraCyan,
-                    modifier = Modifier.size(48.dp)
-                ) {
+                Surface(shape = CircleShape, color = AuraCyan, modifier = Modifier.size(48.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Abrir estudio espacial",
+                            contentDescription = "Abrir Estudio",
                             tint = ObsidianVoid,
                             modifier = Modifier.size(26.dp)
                         )
@@ -596,7 +773,7 @@ private fun CommunityEmptyState(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (hasFilter) {
-                    "Prueba otra categoría o crea la primera onda de aura con este estilo."
+                    "Prueba otra categoría o crea la primera mezcla con este estilo."
                 } else {
                     stringResource(R.string.community_empty_body)
                 },
@@ -608,13 +785,8 @@ private fun CommunityEmptyState(
             Button(
                 onClick = if (hasFilter) onClearFilter else onCreateClick,
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AuraCyan,
-                    contentColor = ObsidianVoid
-                ),
-                modifier = Modifier
-                    .height(50.dp)
-                    .testTag("empty_state_cta_button")
+                colors = ButtonDefaults.buttonColors(containerColor = AuraCyan, contentColor = ObsidianVoid),
+                modifier = Modifier.height(50.dp).testTag("empty_state_cta_button")
             ) {
                 Icon(
                     imageVector = if (hasFilter) Icons.Outlined.Waves else Icons.Filled.Add,

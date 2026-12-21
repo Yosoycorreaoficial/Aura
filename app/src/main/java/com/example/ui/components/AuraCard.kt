@@ -85,7 +85,7 @@ fun AuraCommunityCard(
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
             ) {
                 Image(
-                    painter = painterResource(id = palette.coverArtRes),
+                    painter = painterResource(id = aura.resolvedCoverArtRes()),
                     contentDescription = aura.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -107,15 +107,17 @@ fun AuraCommunityCard(
                 // Telemetry chip top-left
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = ObsidianVoid.copy(alpha = 0.68f),
+                    color = ObsidianVoid.copy(alpha = 0.72f),
                     border = BorderStroke(1.dp, palette.primaryColor.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp)
                 ) {
-                    val asmrSuffix = if (asmr != AsmrTexture.NONE) " · ASMR ${asmr.shortLabel}" else ""
+                    val scene = aura.sceneEnum()
+                    val scenePrefix = if (scene != com.example.model.WorldScene.NONE) "${scene.shortLabel} · " else ""
+                    val asmrSuffix = if (asmr != AsmrTexture.NONE) " · ${asmr.shortLabel}" else ""
                     Text(
-                        text = "${aura.frequencyHz} Hz · ${mode.shortLabel}$asmrSuffix",
+                        text = "$scenePrefix${aura.frequencyHz} Hz · ${mode.shortLabel}$asmrSuffix",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.primaryColor,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)

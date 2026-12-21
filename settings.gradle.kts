@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Onda Aura"
+rootProject.name = "Aura"
 
 include(":app")

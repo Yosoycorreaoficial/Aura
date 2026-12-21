@@ -190,6 +190,7 @@ class AuraRepository(
             val docRef = db.collection("auras").document()
             docPath = docRef.path
 
+            val portalHint = draft.portalHint.trim().take(120).takeIf { it.isNotEmpty() }
             val payload = mapOf(
                 "ownerId" to uid,
                 "authorName" to authorName,
@@ -214,6 +215,12 @@ class AuraRepository(
                 "bodyPosture" to draft.bodyPosture.name,
                 "bodyZone" to draft.bodyZone.name,
                 "hapticsEnabled" to draft.hapticsEnabled,
+                "sceneId" to draft.scene.name,
+                "sceneLevel" to draft.sceneLevel.toDouble().coerceIn(0.0, 1.0),
+                "sceneOpenness" to draft.sceneOpenness.toDouble().coerceIn(0.0, 1.0),
+                "sceneDensity" to draft.sceneDensity.toDouble().coerceIn(0.0, 1.0),
+                "sceneAzimuthDeg" to ((draft.sceneAzimuthDeg.toDouble() % 360.0) + 360.0) % 360.0,
+                "portalHint" to portalHint,
                 "portalCode" to portalCode,
                 "remixedFromId" to draft.remixedFromId?.takeIf { it.isNotBlank() },
                 "resonanceCount" to 0L,
@@ -248,6 +255,12 @@ class AuraRepository(
                 bodyPosture = draft.bodyPosture.name,
                 bodyZone = draft.bodyZone.name,
                 hapticsEnabled = draft.hapticsEnabled,
+                sceneId = draft.scene.name,
+                sceneLevel = draft.sceneLevel.toDouble().coerceIn(0.0, 1.0),
+                sceneOpenness = draft.sceneOpenness.toDouble().coerceIn(0.0, 1.0),
+                sceneDensity = draft.sceneDensity.toDouble().coerceIn(0.0, 1.0),
+                sceneAzimuthDeg = ((draft.sceneAzimuthDeg.toDouble() % 360.0) + 360.0) % 360.0,
+                portalHint = portalHint,
                 portalCode = portalCode,
                 remixedFromId = draft.remixedFromId
             )
@@ -304,6 +317,7 @@ class AuraRepository(
                 "asmrTexture" to aura.asmrTextureEnum().name,
                 "bodyPosture" to aura.bodyPostureEnum().name,
                 "bodyZone" to aura.bodyZoneEnum().name,
+                "sceneId" to aura.sceneEnum().name,
                 "note" to note?.trim()?.take(200)?.takeIf { it.isNotEmpty() },
                 "createdAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
