@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil privado del usuario autenticado con Google",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "AuraWave": {
+      "title": "AuraWave",
+      "description": "Experiencia hipersensorial de onda de aura con audio espacial 8D, ASMR dual, postura corporal y portal QR",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "palette": { "type": "string", "enum": ["NEBULA", "SOLARIS", "BOSQUE", "AURORA", "PULSO"] },
+        "soundProfile": { "type": "string", "enum": ["NEBULA", "SOLARIS", "BOSQUE", "AURORA", "PULSO"] },
+        "spatialMode": { "type": "string", "enum": ["ORBIT_8D", "PENDULUM", "ANCHORED"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "frequencyHz": { "type": "integer" },
+        "binauralOffsetHz": { "type": "number" },
+        "orbitSpeed": { "type": "number" },
+        "intensity": { "type": "number" },
+        "ringCount": { "type": "integer" },
+        "azimuthDeg": { "type": "number" },
+        "distanceMeters": { "type": "number" },
+        "locationLabel": { "type": "string" },
+        "asmrTexture": {
+          "type": "string",
+          "enum": ["NONE", "SAND_BRUSH", "CLOSE_RAIN", "BREATH_WIND", "DRY_LEAVES", "QUARTZ_SPARKS", "GLASS_DROPS", "SINGING_BOWL"]
+        },
+        "asmrLevel": { "type": "number" },
+        "asmrCloseness": { "type": "number" },
+        "bodyPosture": { "type": "string", "enum": ["LYING_DOWN", "RECLINING", "WALKING"] },
+        "bodyZone": { "type": "string", "enum": ["CROWN", "HANDS", "FEET", "BODY_SWEEP"] },
+        "hapticsEnabled": { "type": "boolean" },
+        "portalCode": { "type": "string" },
+        "remixedFromId": { "type": "string" },
+        "resonanceCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "authorName",
+        "title",
+        "description",
+        "palette",
+        "soundProfile",
+        "spatialMode",
+        "visibility",
+        "frequencyHz",
+        "binauralOffsetHz",
+        "orbitSpeed",
+        "intensity",
+        "ringCount",
+        "azimuthDeg",
+        "distanceMeters",
+        "resonanceCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedAura": {
+      "title": "SavedAura",
+      "description": "Aura de la comunidad guardada por el usuario",
+      "type": "object",
+      "properties": {
+        "auraId": { "type": "string" },
+        "title": { "type": "string" },
+        "authorName": { "type": "string" },
+        "palette": { "type": "string", "enum": ["NEBULA", "SOLARIS", "BOSQUE", "AURORA", "PULSO"] },
+        "frequencyHz": { "type": "integer" },
+        "spatialMode": { "type": "string", "enum": ["ORBIT_8D", "PENDULUM", "ANCHORED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["auraId", "title", "authorName", "palette", "frequencyHz", "spatialMode", "createdAt"]
+    },
+    "ReceivedAura": {
+      "title": "ReceivedAura",
+      "description": "Portal de onda recibido de otro usuario mediante QR o código",
+      "type": "object",
+      "properties": {
+        "auraId": { "type": "string" },
+        "portalCode": { "type": "string" },
+        "title": { "type": "string" },
+        "authorName": { "type": "string" },
+        "palette": { "type": "string", "enum": ["NEBULA", "SOLARIS", "BOSQUE", "AURORA", "PULSO"] },
+        "frequencyHz": { "type": "integer" },
+        "asmrTexture": { "type": "string" },
+        "bodyPosture": { "type": "string" },
+        "bodyZone": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["auraId", "title", "authorName", "palette", "frequencyHz", "createdAt"]
+    },
+    "AuraResonance": {
+      "title": "AuraResonance",
+      "description": "Marca de resonancia única del usuario sobre un aura",
+      "type": "object",
+      "properties": {
+        "auraId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["auraId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfil privado del usuario autenticado"
+    },
+    "/users/{userId}/saved_auras/{auraId}": {
+      "schema": { "$ref": "#/entities/SavedAura" },
+      "description": "Auras guardadas por el usuario"
+    },
+    "/users/{userId}/received_auras/{auraId}": {
+      "schema": { "$ref": "#/entities/ReceivedAura" },
+      "description": "Portales QR y ondas recibidas de otros usuarios (A -> B)"
+    },
+    "/users/{userId}/resonances/{auraId}": {
+      "schema": { "$ref": "#/entities/AuraResonance" },
+      "description": "Auras con las que el usuario ha resonado"
+    },
+    "/auras/{auraId}": {
+      "schema": { "$ref": "#/entities/AuraWave" },
+      "description": "Ondas de aura públicas y privadas con capas ASMR, postura corporal y código de portal QR"
+    }
+  }
+}

@@ -1,0 +1,264 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPalette(val) {
+      return val is string && val in ['NEBULA', 'SOLARIS', 'BOSQUE', 'AURORA', 'PULSO'];
+    }
+
+    function isValidSpatialMode(val) {
+      return val is string && val in ['ORBIT_8D', 'PENDULUM', 'ANCHORED'];
+    }
+
+    function isValidVisibility(val) {
+      return val is string && val in ['PUBLIC', 'PRIVATE'];
+    }
+
+    function isValidAsmrTexture(val) {
+      return val is string && val in [
+        'NONE', 'SAND_BRUSH', 'CLOSE_RAIN', 'BREATH_WIND',
+        'DRY_LEAVES', 'QUARTZ_SPARKS', 'GLASS_DROPS', 'SINGING_BOWL'
+      ];
+    }
+
+    function isValidBodyPosture(val) {
+      return val is string && val in ['LYING_DOWN', 'RECLINING', 'WALKING'];
+    }
+
+    function isValidBodyZone(val) {
+      return val is string && val in ['CROWN', 'HANDS', 'FEET', 'BODY_SWEEP'];
+    }
+
+    function isValidPortalCode(val) {
+      return val is string && val.size() >= 4 && val.size() <= 16 && val.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 600)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAuraWave(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             (!('authorPhotoUrl' in data) || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 600)) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 60 &&
+             data.description is string && data.description.size() <= 280 &&
+             isValidPalette(data.palette) &&
+             isValidPalette(data.soundProfile) &&
+             isValidSpatialMode(data.spatialMode) &&
+             isValidVisibility(data.visibility) &&
+             data.frequencyHz is int && data.frequencyHz >= 100 && data.frequencyHz <= 963 &&
+             data.binauralOffsetHz is number && data.binauralOffsetHz >= 0 && data.binauralOffsetHz <= 40 &&
+             data.orbitSpeed is number && data.orbitSpeed >= 0.1 && data.orbitSpeed <= 2.0 &&
+             data.intensity is number && data.intensity >= 0.2 && data.intensity <= 1.0 &&
+             data.ringCount is int && data.ringCount >= 3 && data.ringCount <= 10 &&
+             data.azimuthDeg is number && data.azimuthDeg >= 0 && data.azimuthDeg <= 360 &&
+             data.distanceMeters is number && data.distanceMeters >= 0.5 && data.distanceMeters <= 12.0 &&
+             (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 60)) &&
+             (!('asmrTexture' in data) || isValidAsmrTexture(data.asmrTexture)) &&
+             (!('asmrLevel' in data) || (data.asmrLevel is number && data.asmrLevel >= 0 && data.asmrLevel <= 1.0)) &&
+             (!('asmrCloseness' in data) || (data.asmrCloseness is number && data.asmrCloseness >= 0 && data.asmrCloseness <= 1.0)) &&
+             (!('bodyPosture' in data) || isValidBodyPosture(data.bodyPosture)) &&
+             (!('bodyZone' in data) || isValidBodyZone(data.bodyZone)) &&
+             (!('hapticsEnabled' in data) || data.hapticsEnabled is bool) &&
+             (!('portalCode' in data) || isValidPortalCode(data.portalCode)) &&
+             (!('remixedFromId' in data) || isValidId(data.remixedFromId)) &&
+             data.resonanceCount is int && data.resonanceCount >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedAura(data) {
+      return data.auraId is string && isValidId(data.auraId) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 60 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             isValidPalette(data.palette) &&
+             data.frequencyHz is int && data.frequencyHz >= 100 && data.frequencyHz <= 963 &&
+             isValidSpatialMode(data.spatialMode) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidReceivedAura(data) {
+      return data.auraId is string && isValidId(data.auraId) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 60 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             isValidPalette(data.palette) &&
+             data.frequencyHz is int && data.frequencyHz >= 100 && data.frequencyHz <= 963 &&
+             (!('portalCode' in data) || isValidPortalCode(data.portalCode)) &&
+             (!('asmrTexture' in data) || isValidAsmrTexture(data.asmrTexture)) &&
+             (!('bodyPosture' in data) || isValidBodyPosture(data.bodyPosture)) &&
+             (!('bodyZone' in data) || isValidBodyZone(data.bodyZone)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidResonance(data) {
+      return data.auraId is string && isValidId(data.auraId) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // 1. User profiles (strictly owner-isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'bio', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'bio', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Saved community auras
+      match /saved_auras/{auraId} {
+        allow get: if isValidId(userId) && isValidId(auraId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(auraId) &&
+                         incoming().auraId == auraId &&
+                         incoming().keys().hasAll(['auraId', 'title', 'authorName', 'palette', 'frequencyHz', 'spatialMode', 'createdAt']) &&
+                         incoming().keys().hasOnly(['auraId', 'title', 'authorName', 'palette', 'frequencyHz', 'spatialMode', 'createdAt']) &&
+                         isValidSavedAura(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(auraId);
+      }
+
+      // Received QR / A->B portal auras
+      match /received_auras/{auraId} {
+        allow get: if isValidId(userId) && isValidId(auraId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(auraId) &&
+                         incoming().auraId == auraId &&
+                         incoming().keys().hasAll(['auraId', 'title', 'authorName', 'palette', 'frequencyHz', 'createdAt']) &&
+                         incoming().keys().hasOnly([
+                           'auraId', 'portalCode', 'title', 'authorName', 'palette',
+                           'frequencyHz', 'asmrTexture', 'bodyPosture', 'bodyZone', 'note', 'createdAt'
+                         ]) &&
+                         isValidReceivedAura(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(auraId);
+      }
+
+      // Per-user resonance markers
+      match /resonances/{auraId} {
+        allow get: if isValidId(userId) && isValidId(auraId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(auraId) &&
+                         incoming().auraId == auraId &&
+                         incoming().keys().hasAll(['auraId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['auraId', 'createdAt']) &&
+                         isValidResonance(incoming()) &&
+                         exists(/databases/$(database)/documents/auras/$(auraId));
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(auraId);
+      }
+    }
+
+    // 2. Shared community auras & owner private auras
+    match /auras/{auraId} {
+      allow get: if isSignedIn() && isValidId(auraId) &&
+                    (existing().visibility == 'PUBLIC' || existing().ownerId == request.auth.uid);
+
+      // Client queries filter whereEqualTo("visibility", "PUBLIC") OR whereEqualTo("ownerId", uid)
+      allow list: if isSignedIn() &&
+                     (existing().visibility == 'PUBLIC' || existing().ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(auraId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().resonanceCount == 0 &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'authorName', 'title', 'description',
+                         'palette', 'soundProfile', 'spatialMode', 'visibility',
+                         'frequencyHz', 'binauralOffsetHz', 'orbitSpeed', 'intensity',
+                         'ringCount', 'azimuthDeg', 'distanceMeters', 'resonanceCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'authorName', 'authorPhotoUrl', 'title', 'description',
+                         'palette', 'soundProfile', 'spatialMode', 'visibility',
+                         'frequencyHz', 'binauralOffsetHz', 'orbitSpeed', 'intensity',
+                         'ringCount', 'azimuthDeg', 'distanceMeters', 'locationLabel',
+                         'asmrTexture', 'asmrLevel', 'asmrCloseness', 'bodyPosture',
+                         'bodyZone', 'hapticsEnabled', 'portalCode', 'remixedFromId',
+                         'resonanceCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAuraWave(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(auraId) &&
+                       isValidAuraWave(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Tier 1: Owner edits aura metadata/parameters
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().resonanceCount == existing().resonanceCount &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'description', 'palette', 'soundProfile',
+                            'spatialMode', 'visibility', 'frequencyHz', 'binauralOffsetHz',
+                            'orbitSpeed', 'intensity', 'ringCount', 'azimuthDeg',
+                            'distanceMeters', 'locationLabel', 'asmrTexture', 'asmrLevel',
+                            'asmrCloseness', 'bodyPosture', 'bodyZone', 'hapticsEnabled',
+                            'portalCode', 'updatedAt'
+                          ])) ||
+                         // Tier 2: Any signed-in member toggles resonance (+1 / -1)
+                         (existing().visibility == 'PUBLIC' &&
+                          (incoming().resonanceCount == existing().resonanceCount + 1 ||
+                           incoming().resonanceCount == existing().resonanceCount - 1) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['resonanceCount', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(auraId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

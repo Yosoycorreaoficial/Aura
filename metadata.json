@@ -1,0 +1,6 @@
+{
+  "name": "Onda Aura",
+  "description": "Crea, sitúa y comparte ondas de aura inmersivas con audio espacial 8D en el espacio físico.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
