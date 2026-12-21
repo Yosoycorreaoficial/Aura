@@ -189,3 +189,19 @@ FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
 - **Geografía híbrida territorial:** portales QR vinculados a geolocalización opcional (`play-services-location` catalogado en `libs.versions.toml`) y capas sonoras por barrio o espacio público.
 - **Espacialización avanzada:** evaluación de HRTF con seguimiento de cabeza real y grabaciones de campo opcionales con consentimiento explícito.
 - **Experiencia Web companion:** visor ligero para abrir enlaces `ondaaura://aura/<código>` con Web Audio API.
+
+
+
+Copyright [2026] [ Juan Correa @yosoycorreaoficial]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
